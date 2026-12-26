@@ -624,14 +624,30 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
     return json({ ok: true, addon: MANIFEST.id, version: MANIFEST.version });
   }
 
-  // GET /diag (diagnóstico dos provedores
+  // GET /diag (diagnóstico temporário)
   if (parts.length === 1 && parts[0] === 'diag') {
-    const t0 = Date.now();
-    const r = await httpGet(`${SOURCES.fenix}/catalog/movie/populares_fenix.json`, { timeout: 10000, headers: { Accept: 'application/json' } });
-    return json({
-      runtime: typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : 'node',
-      fenix: { ok: r.ok, status: r.status, error: r.error || null, ms: Date.now() - t0, bytes: r.text.length, sample: r.text.slice(0, 120) },
-    });
+    const target = `${SOURCES.fenix}/catalog/movie/populares_fenix.json`;
+    const sample = url.searchParams.get('s') || '';
+    const probes = {
+      fenix_direto: target,
+      allorigins: `https://api.allorigins.win/raw?url=${encodeURIComponent(target)}`,
+      codetabs: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(target)}`,
+      corsproxy_io: `https://corsproxy.io/?url=${encodeURIComponent(target)}`,
+      cors_lol: `https://api.cors.lol/?url=${encodeURIComponent(target)}`,
+      thingproxy: `https://thingproxy.freeboard.io/fetch/${target}`,
+      whateverorigin: `https://whateverorigin.org/get?url=${encodeURIComponent(target)}`,
+      jina: `https://r.jina.ai/${target}`,
+    };
+    if (sample && /^https:\/\/[a-z0-9.-]*fenixhub\.online\//.test(sample)) probes.stream_fenix = sample;
+    const out = {};
+    await Promise.all(
+      Object.entries(probes).map(async ([k, u]) => {
+        const t0 = Date.now();
+        const r = await httpGet(u, { timeout: 12000 });
+        out[k] = { ok: r.ok, status: r.status, err: r.error || null, ms: Date.now() - t0, bytes: r.text.length, sample: r.text.slice(0, 90).replace(/\s+/g, ' ') };
+      }),
+    );
+    return json({ runtime: typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : 'node', out });
   }
 
   // GET /manifest.json
