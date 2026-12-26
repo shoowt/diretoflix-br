@@ -1,0 +1,16 @@
+{
+  "name": "diretoflix-br",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Addon Stremio PT-BR: filmes e séries dublados/legendados via streams HTTP diretos (sem torrent).",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/smoke.mjs",
+    "deploy:cf": "npx wrangler deploy"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

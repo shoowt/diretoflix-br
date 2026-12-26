@@ -1,0 +1,8 @@
+name = "diretoflix-br"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# A URL pública é detectada automaticamente (ex.: https://diretoflix-br.SEU-SUBDOMINIO.workers.dev).
+# Se quiser forçar um domínio próprio, descomente e ajuste:
+# [vars]
+# BASE_URL = "https://addon.seudominio.com"

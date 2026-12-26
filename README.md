@@ -1,0 +1,134 @@
+# ❄️ DiretoFlix BR — Addon Stremio PT-BR (dublado + legendado, sem torrent)
+
+Addon para Stremio/Nuvio com **filmes e séries em PT-BR** usando apenas **streams HTTP diretos** (MP4 e HLS) — nada de torrent, nada de login. Zero dependências externas (JS puro, roda em Node 18+, Cloudflare Workers ou qualquer runtime Web Standard).
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/shoowt/diretoflix-br)
+
+> **Quer só usar, sem ligar nada no PC?** Clique no botão acima, faça login grátis na Cloudflare e o addon ganha uma URL pública HTTPS (`https://diretoflix-br.<seu-subdominio>.workers.dev/manifest.json`) que funciona para qualquer pessoa, em qualquer aparelho, 24h por dia. Veja o passo a passo em [Publicar de graça](#publicar-de-graça-recomendado).
+
+## Fontes agregadas
+
+| Fonte | O que entrega | Como |
+|---|---|---|
+| **FenixFlix** `fenixflix.fenixhub.online` | Catálogo completo (populares, recentes, datas especiais, busca) + streams **MP4 diretos** em 4K/1080p/HD, **dublados e legendados**, vários backends (Atlas, Zeus, Farah, Magix, Badger, FenixHub) | `/catalog/...`, `/meta/...`, `/stream/...` do próprio addon |
+| **WatchPlay** `v2.watchplay.shop` | Streams **HLS dublados** por ID do TMDB (filme e episódio) | Página `/movie/<tmdb>` ou `/tvshow/<tmdb>/<s>/<e>` → `url: "...m3u8"` |
+| **VIP Player** `embedplayer2.xyz` (via PlayerFlix) | Streams **HLS dublados** | `playerflix.ink/inc/Ajax.php?type=movie\|tv&id=<tmdb>&season&episode` → opção `embedplayer` → POST `getVideo` → `securedLink` |
+| **OpenSubtitles v3** `opensubtitles-v3.strem.io` | Legendas **PT-BR** (`pob`/`por`) para qualquer título | proxy de `/subtitles/<type>/<id>.json` |
+
+> O ID do TMDB é resolvido automaticamente (`tt…` → Cinemeta → `moviedb_id`; `tmdb:…` → meta do FenixFlix → `imdb_id`), então tudo funciona tanto com IDs IMDb quanto `tmdb:`.
+
+## O que descobrimos sobre o FrostStream
+
+- O FrostStream atual (`https://froststream.cc`, v2.5.0) **exige autenticação pessoal via Google**. Sem login, os catálogos vêm vazios e os streams retornam `⚠️ FrostStream - Não autenticado` (com `externalUrl` para `froststream.cc`), além de alguns endpoints responderem `403 {"error":"Acesso permanentemente bloqueado."}`. Ou seja: **não dá para puxar o catálogo do FrostStream sem uma conta autenticada**.
+- O antigo `froststream.cloutteam.com` só redireciona para o novo endereço.
+- O que o FrostStream faz, na prática, é agregar provedores diretos. O próprio `manifest.json` dele lista os provedores: `IPTV`, `MyEmbed`, `Otakulogia`, `Animy`. Investigando os dois últimos (repositórios públicos de plugins) chegamos às fontes reais que ele consome:
+  - **MyEmbed / EmbedMovies** = `playerflix.ink` → que agrega **WatchPlay**, **EmbedPlayer (VIP Player)**, EmbedPlay, SuperFlixAPI, VidRift, VidStuck.
+  - **Otakulogia / Animy** = animes (fica como expansão futura).
+- Então este addon usa **as mesmas fontes abertas que alimentam o FrostStream** (WatchPlay + EmbedPlayer/PlayerFlix) **e mais o FenixFlix**, que entrega catálogo e MP4 diretos dublados/legendados sem auth. Resultado: catálogo rico e funcional sem depender do FrostStream.
+
+## Publicar de graça (recomendado)
+
+O Stremio **não executa código**: ele carrega o addon por uma URL pública (`.../manifest.json`). Publicando uma vez, você nunca mais precisa ligar nada no seu PC e **qualquer pessoa** pode instalar o addon usando a mesma URL.
+
+### Opção A — Cloudflare Workers (grátis, sempre ligado, sem cartão)
+
+O addon já está pronto para Workers (`worker.js` + `wrangler.toml`). Escolha **uma** das formas:
+
+1. **Botão Deploy to Cloudflare** (mais fácil): clique no botão no topo deste README (ou abra `https://deploy.workers.cloudflare.com/?url=https://github.com/shoowt/diretoflix-br`), faça login/crie sua conta Cloudflare (grátis), autorize o GitHub e confirme o deploy. Ao final a Cloudflare mostra a URL, algo como `https://diretoflix-br.SEU-SUBDOMINIO.workers.dev`.
+2. **Pelo dashboard (Workers Builds, deploy automático a cada `git push`)**: Cloudflare Dashboard → *Workers & Pages* → *Create* → *Connect to Git* (ou *Import a repository*) → selecione seu repositório `diretoflix-br` → nome `diretoflix-br` → Deploy command `npx wrangler deploy` → *Save and Deploy*.
+3. **Pela CLI (uma vez, do seu PC)**:
+   ```bash
+   npx wrangler login     # abre o navegador para autorizar
+   npm run deploy:cf      # npx wrangler deploy
+   ```
+   O Wrangler imprime a URL pública ao final.
+
+Pronto: instale `https://diretoflix-br.<seu-subdominio>.workers.dev/manifest.json` no Stremio (ou abra a raiz da URL e clique em *Instalar no Stremio*). O plano Free dos Workers dá 100.000 requisições/dia, sem dormir e sem cold start — de sobra para uso pessoal e de amigos.
+
+> A URL pública é detectada automaticamente em `worker.js` (não precisa configurar `BASE_URL`). Para usar domínio próprio, adicione em `wrangler.toml` → `[vars] BASE_URL = "https://addon.seudominio.com"`.
+
+### Opção B — Hugging Face Spaces (Docker, grátis)
+
+1. Crie um Space novo (login grátis) em `https://huggingface.co/new-space` → SDK **Docker** → template *Blank*.
+2. Envie os arquivos do projeto (ou clone o Space e copie tudo, inclusive `Dockerfile`).
+3. Ajuste o `README.md` do Space com o cabeçalho (o HF usa isto para saber a porta):
+   ```yaml
+   ---
+   title: DiretoFlix BR
+   sdk: docker
+   app_port: 7860
+   ---
+   ```
+   O servidor já lê a variável `PORT` (o HF define `PORT=7860`).
+4. A URL pública fica `https://SEU-USUARIO-NOMEDOESPACO.hf.space/manifest.json`.
+
+O Space dorme após ~48h sem uso; a primeira requisição depois disso pode demorar ~30s.
+
+### Opção C — Render / Railway / Fly.io / VPS (Docker)
+
+O `Dockerfile` já está pronto (porta 7000, respeita `PORT`). Ex.: no Render, crie um *Web Service* a partir do repositório do GitHub, runtime **Docker**, plano Free, e defina `BASE_URL` com a URL gerada. Observação: o plano Free do Render hiberna após 15 min de inatividade, e o cold start (~50s) pode estourar o tempo limite do Stremio — por isso a opção A é melhor.
+
+## Instalar no Stremio
+
+1. Instale o addon pela URL pública: abra `https://SUA-URL/` e clique em **Instalar no Stremio**, ou cole `https://SUA-URL/manifest.json` em **Addons → Community Addons** (no app desktop: *Addons → Install from URL*; no Nuvio: adicionar addon pela URL do manifest).
+2. Abra um filme/série e escolha a fonte:
+   - **FenixFlix** — MP4 direto, várias qualidades, 🇧🇷 Dublado e 🇺🇸 Legendado (dublados primeiro).
+   - **WatchPlay · Dublado (HLS)** — precisa de `Referer`; funciona no **Stremio Desktop** e em players que respeitam `behaviorHints.proxyHeaders` (o addon envia `Referer: https://v2.watchplay.shop/`).
+   - **VIP Player · Dublado (HLS)** — HLS direto, sem cabeçalhos extras.
+
+## Rodar localmente (opcional)
+
+```bash
+npm start            # http://localhost:7000  (ou: PORT=7000 node server.js)
+npm test             # smoke test ao vivo (precisa de internet)
+```
+
+Sem `npm install` (não há dependências). Requer Node 18+.
+
+Variáveis de ambiente: `PORT` (default `7000`), `HOST` (default `0.0.0.0`), `BASE_URL` (default: detectado pela requisição), `LOG_REQUESTS` (`0` desliga o log).
+
+Atalhos para Windows (para não digitar `npm start` sempre):
+- `iniciar-oculto.vbs` — sobe em segundo plano, sem janela (log em `%LOCALAPPDATA%\diretoflix-br.log`).
+- `iniciar.bat` — sobe com janela de console.
+- `instalar-autostart.bat` — cria atalho em *Inicializar* do Windows (sobe sozinho ao ligar o PC).
+- `parar.bat` — encerra o servidor da porta 7000.
+
+Com o servidor local rodando, a URL do addon é `http://127.0.0.1:7000/manifest.json` (funciona só no seu PC).
+
+## Rotas
+
+| Rota | Descrição |
+|---|---|
+| `GET /` | Página inicial com instalação |
+| `GET /manifest.json` | Manifest (catálogos: Filmes Populares, Séries Populares, Filmes Recentes, Séries Recentes, Datas Especiais, Buscar Filmes, Buscar Séries) |
+| `GET /catalog/:type/:id.json` | Catálogo (proxy FenixFlix; fallback Cinemeta em populares/busca). Suporta `search=` e `skip` |
+| `GET /meta/:type/:id.json` | Metadados (FenixFlix com fallback Cinemeta; títulos em PT-BR e episódios para séries) |
+| `GET /stream/:type/:id.json` | Agrega FenixFlix + WatchPlay + VIP Player (deduplicado, cache de 2 min) |
+| `GET /subtitles/:type/:id.json` | Legendas PT-BR (`pob`/`por`) via OpenSubtitles v3 |
+| `GET /health` | `{ ok: true }` |
+
+## Testes
+
+`npm test` sobe o servidor numa porta aleatória e valida ao vivo: manifest, catálogo, busca, meta, streams de filme e série, playability do MP4 do FenixFlix (HTTP Range), HLS do WatchPlay com Referer, legendas PT-BR e a entrada `worker.js` (Web Standard) usada pela Cloudflare.
+
+## Limitações e avisos
+
+- **WatchPlay** exige `Referer: https://v2.watchplay.shop/`; por isso o stream é marcado com `behaviorHints.proxyHeaders`. No Stremio Web puro (navegador) pode falhar; use o app desktop ou Nuvio.
+- Links do **VIP Player** (HLS) e **WatchPlay** podem expirar; o addon resolve na hora e mantém cache curto (2 min).
+- O **FenixFlix** retorna 28 itens por catálogo e ignora paginação; o addon repassa `skip` cortando a lista localmente (páginas seguintes ficam vazias, comportamento esperado).
+- Fontes de terceiros podem mudar de domínio/estrutura sem aviso. Se um provedor cair, os demais continuam funcionando (cada provedor roda isolado com `Promise.allSettled` + timeout).
+- O addon **não hospeda nem transmite vídeo**; apenas agrega links públicos, igual ao FrostStream/FenixFlix.
+- Direitos autorais e termos de uso das fontes são de responsabilidade de cada provedor/usuário.
+
+## Estrutura
+
+```
+core.js         # lógica do addon (Web Standard: fetch/Request/Response), provedores, cache, landing page
+server.js       # adaptador Node.js (local/Docker)
+worker.js       # entrada para Cloudflare Workers (e outros runtimes Web Standard)
+wrangler.toml   # configuração do Worker
+test/smoke.mjs  # testes de fumaça ao vivo
+package.json
+Dockerfile
+iniciar*.bat / iniciar-oculto.vbs / instalar-autostart.bat / parar.bat  # atalhos Windows
+```
