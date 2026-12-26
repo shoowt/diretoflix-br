@@ -1,6 +1,6 @@
-# ❄️ DiretoFlix BR — Addon Stremio PT-BR (dublado + legendado, sem torrent)
+# ❄️ DiretoFlix BR — Addon Stremio PT-BR (filmes, séries e TV ao vivo; sem torrent)
 
-Addon para Stremio/Nuvio com **filmes e séries em PT-BR** usando apenas **streams HTTP diretos** (MP4 e HLS) — nada de torrent, nada de login. Zero dependências externas (JS puro, roda em Node 18+, Cloudflare Workers ou qualquer runtime Web Standard).
+Addon para Stremio/Nuvio com **filmes e séries em PT-BR** (dublado + legendado) e **canais de TV ao vivo** (abertos e fechados, organizados por categoria) usando apenas **streams HTTP diretos** (MP4 e HLS) — nada de torrent, nada de login. Zero dependências externas (JS puro, roda em Node 18+, Cloudflare Workers ou qualquer runtime Web Standard).
 
 ## ✅ Já está no ar (hospedado na Cloudflare, sempre ligado)
 
@@ -22,8 +22,38 @@ Qualquer pessoa pode usar essa URL no Stremio (PC, celular, TV) ou no Nuvio — 
 | **WatchPlay** `v2.watchplay.shop` | Streams **HLS dublados** por ID do TMDB (filme e episódio) | Página `/movie/<tmdb>` ou `/tvshow/<tmdb>/<s>/<e>` → `url: "...m3u8"` |
 | **VIP Player** `embedplayer2.xyz` (via PlayerFlix) | Streams **HLS dublados** | `playerflix.ink/inc/Ajax.php?type=movie\|tv&id=<tmdb>&season&episode` → opção `embedplayer` → POST `getVideo` → `securedLink` |
 | **OpenSubtitles v3** `opensubtitles-v3.strem.io` | Legendas **PT-BR** (`pob`/`por`) para qualquer título | proxy de `/subtitles/<type>/<id>.json` |
+| **Cinemeta** `v3-cinemeta.strem.io` | Catálogos extras de filmes e séries **por gênero** (rótulos em PT-BR) e **por ano** (2015–2026) | `/catalog/<type>/top/genre=<inglês>.json` e `/catalog/<type>/year/genre=<ano>.json` |
+| **Canais de TV ao vivo** (IPTV público) | **744 canais** validados (iptv-org + listas M3U públicas brasileiras), com **2.057 links** HTTP/HLS, logos e categorias | Dados estáticos em `canais-data.js`, gerados a partir de validação real dos streams |
 
 > O ID do TMDB é resolvido automaticamente (`tt…` → Cinemeta → `moviedb_id`; `tmdb:…` → meta do FenixFlix → `imdb_id`), então tudo funciona tanto com IDs IMDb quanto `tmdb:`.
+
+## 📺 TV ao vivo — canais e categorias
+
+Os canais ficam na aba **Ao Vivo** / **Board** do Stremio, agrupados em linhas/categorias no padrão pedido — tudo com o prefixo `📺 Canais ·`:
+
+| Catálogo (`type: tv`) | ID | Exemplos |
+|---|---|---|
+| 📺 Canais · Abertos | `canais_abertos` | Globo (SP, RJ, Minas, Brasília), SBT, Record, Band, RedeTV!, TV Cultura, TV Brasil, TV Gazeta, Rede CNT, Loading, TV Câmara, TV Senado, TV Justiça, Canal Gov, TV Aparecida, Canção Nova… |
+| 📺 Canais · Infantil | `canais_infantil` | Cartoon Network, Cartoonito, Discovery Kids, Disney Channel, Disney Jr., Nickelodeon, Nick Jr., Nicktoons, Gloob, Gloobinho, Boomerang, Tooncast, Baby TV, DreamWorks, Canal Woohoo, TV Rá Tim Bum, ZooMoo, Pluto TV Kids, canais FAST (Pokémon, Naruto, Turma da Mônica…) |
+| 📺 Canais · Filmes e Séries | `canais_filmes` | Telecine (Action, Cult, Fun, Pipoca, Premium, Touch), HBO (2, Family, Mundi, Plus, Pop, Signature, Xtreme…), Megapix, TNT, TNT Series, TNT Novelas, Space, Warner, Universal, Paramount, Sony, AXN, AMC, Cinemax, TCM, FX, Star Channel, A&E, E!, Lifetime, Comedy Central, Telecine/Globoplay Novelas, Pluto TV Cine/Séries… |
+| 📺 Canais · Esportes | `canais_esportes` | ESPN (1–6), SporTV (1–3), Premiere (Clubes, 2–7), Combate, Band Sports, Cazé TV, DAZN, Canal GOAT, CONMEBOL TV, TNT Sports, NSports, FIFA+, NBA League Pass, NFL, UFC Fight Pass… |
+| 📺 Canais · Notícias | `canais_noticias` | GloboNews, CNN Brasil, Band News, Record News, SBT News, Jovem Pan News, BM&C News, Bloomberg, CNN Internacional, Euronews PT, Metrópoles, Veja+, SIC Notícias… |
+| 📺 Canais · Documentários | `canais_documentarios` | Discovery (Channel, Science, Turbo, World, Theater, Home & Health), History, H2, Animal Planet, Nat Geo, Nat Geo Wild, Investigação Discovery, Curiosity, Smithsonian, Love Nature, Canal Rural, Canal do Boi, Fish TV, AgroMais, DOGTV, Modo Viagem, Travel Box Brazil, Pluto TV Docs… |
+| 📺 Canais · Variedades | `canais_variedades` | GNT, TLC, Viva, HGTV, Food Network, Tastemade, Arte 1, TV Brasil variantes, canais locais/regionais e FAST… |
+| 📺 Canais · Música | `canais_musica` | Multishow, MTV (e variantes Pluto TV), BIS, Music Box Brazil, Trace Brazuca/Brasil, KpopTV, Vevo Latino, TikTok Radio, Stingray, Gospel Music TV… |
+| 📺 Canais · Religiosos | `canais_religiosos` | TV Aparecida, Canção Nova, Rede Vida, RIT, TV Evangelizar, Rede Gospel, TV Pai Eterno, Novo Tempo, Rede Século 21, Boa Vontade, Igreja Universal, 3ABN Latino… |
+| 📺 Canais · Regionais | `canais_regionais` | 255 afiliadas: Globo EPTV/RBS/RPC/NSC/TV TEM/Anhanguera/Mirante/Liberal/Verdes Mares/Inter TV/Rede Amazônica…, SBT, Record e Band regionais, TVs locais |
+| 📺 Canais · Todos | `canais_todos` | Todos os 744 canais em ordem de relevância |
+| 🔎 Buscar Canais | `busca_canais` | Busca por nome (ex.: `globo`, `esport`, `disney`) |
+
+Detalhes técnicos:
+
+- IDs dos canais: `dfch:<slug>` (ex.: `dfch:globo-sp`, `dfch:cartoon-network`) — adicionado em `idPrefixes` do manifest.
+- Itens do catálogo seguem o padrão de Live TV do Stremio: `{ id, type: 'tv', name, poster, posterShape: 'square', behaviorHints: { isLive: true } }`; o `/meta` devolve `{ meta: { …, behaviorHints: { isLive: true }, videos: [] } }`.
+- **Pôster:** usa o logo `https` do canal; quando não há logo, o próprio addon gera um SVG em `/logo/<slug>.svg` (iniciais + gradiente).
+- **Fontes:** cada canal tem até 8 links ordenados (https > http, `.m3u8` > `.ts/.mp4`, menor latência). O `/stream/tv/dfch:<slug>.json` devolve todas as fontes com título (`📺 canal · 📡 Ao vivo · HLS/MPEG-TS · Fonte N · 🌐 host`).
+- **Compatibilidade:** links `.m3u8` em HTTPS sem Referer tocam direto no app; links HTTP, `.ts` ou com Referer são marcados com `behaviorHints.notWebReady: true` e instrução para abrir no **Stremio Desktop / Nuvio / VLC** (e recebem `proxyHeaders.request.Referer` quando necessário).
+- **Manutenção:** os dados de canais ficam em `canais-data.js` (`export const CANAIS = [{ id, name, logo, cats, streams: [{ u, r?, a?, q? }] }]`), gerados a partir de listas IPTV públicas validadas por sonda HTTP real. Links de canais gratuitos podem cair com o tempo; cada canal tem várias fontes alternativas.
 
 ## O que descobrimos sobre o FrostStream
 
@@ -83,6 +113,8 @@ O `Dockerfile` já está pronto (porta 7000, respeita `PORT`). Ex.: no Render, c
    - **FenixFlix** — MP4 direto, várias qualidades, 🇧🇷 Dublado e 🇺🇸 Legendado (dublados primeiro).
    - **WatchPlay · Dublado (HLS)** — precisa de `Referer`; funciona no **Stremio Desktop** e em players que respeitam `behaviorHints.proxyHeaders` (o addon envia `Referer: https://v2.watchplay.shop/`).
    - **VIP Player · Dublado (HLS)** — HLS direto, sem cabeçalhos extras.
+3. Para **TV ao vivo**, abra a aba **Ao Vivo** (ou **Board/Descobrir**) → escolha uma categoria (`📺 Canais · Abertos`, `📺 Canais · Infantil`, `📺 Canais · Filmes e Séries`, `📺 Canais · Esportes`…) → abra o canal e escolha uma das fontes. Se uma fonte não abrir, tente a próxima; links marcados com ⚠️ pedem player externo (Stremio Desktop, Nuvio, VLC).
+4. Extras de filmes/séries: use as linhas **🎭 Filmes/Séries · por Gênero** (dropdown de gênero em PT-BR) e **📅 Filmes/Séries · por Ano** (2015–2026), além de Populares, Recentes, Datas Especiais e Busca.
 
 ## Rodar localmente (opcional)
 
@@ -108,16 +140,17 @@ Com o servidor local rodando, a URL do addon é `http://127.0.0.1:7000/manifest.
 | Rota | Descrição |
 |---|---|
 | `GET /` | Página inicial com instalação |
-| `GET /manifest.json` | Manifest (catálogos: Filmes Populares, Séries Populares, Filmes Recentes, Séries Recentes, Datas Especiais, Buscar Filmes, Buscar Séries) |
-| `GET /catalog/:type/:id.json` | Catálogo (proxy FenixFlix; fallback Cinemeta em populares/busca). Suporta `search=` e `skip` |
-| `GET /meta/:type/:id.json` | Metadados (FenixFlix com fallback Cinemeta; títulos em PT-BR e episódios para séries) |
-| `GET /stream/:type/:id.json` | Agrega FenixFlix + WatchPlay + VIP Player (deduplicado, cache de 2 min) |
+| `GET /manifest.json` | Manifest (`types: movie, series, tv`; 23 catálogos: Populares, Recentes, Datas Especiais, Busca, Gênero/Ano de filmes e séries, e 12 de TV) |
+| `GET /catalog/:type/:id.json` | Catálogo: filmes/séries (FenixFlix; Cinemeta em populares/busca, gênero e ano) e TV (`canais_<categoria>`, `busca_canais`). Suporta `search=`, `genre=`, `skip` |
+| `GET /meta/:type/:id.json` | Metadados de filmes/séries (FenixFlix com fallback Cinemeta) e de canais `dfch:<slug>` (`isLive: true`) |
+| `GET /stream/:type/:id.json` | Filmes/séries: FenixFlix + WatchPlay + VIP Player (deduplicado, cache de 2 min). TV: todas as fontes do canal |
+| `GET /logo/:slug.svg` | Pôster SVG de reserva para canal sem logo (iniciais + gradiente) |
 | `GET /subtitles/:type/:id.json` | Legendas PT-BR (`pob`/`por`) via OpenSubtitles v3 |
-| `GET /health` | `{ ok: true }` |
+| `GET /health` | `{ ok: true, version }` |
 
 ## Testes
 
-`npm test` sobe o servidor numa porta aleatória e valida ao vivo: manifest, catálogo, busca, meta, streams de filme e série, playability do MP4 do FenixFlix (HTTP Range), HLS do WatchPlay com Referer, legendas PT-BR e a entrada `worker.js` (Web Standard) usada pela Cloudflare.
+`npm test` sobe o servidor numa porta aleatória e valida ao vivo: manifest, catálogos (FenixFlix, gênero/ano e TV por categoria), busca de canais, meta e streams de TV (incluindo pôster SVG de reserva), streams de filme e série, playability do MP4 do FenixFlix (HTTP Range), HLS do WatchPlay com Referer, legendas PT-BR e a entrada `worker.js` (Web Standard) usada pela Cloudflare.
 
 ## Limitações e avisos
 
@@ -125,6 +158,9 @@ Com o servidor local rodando, a URL do addon é `http://127.0.0.1:7000/manifest.
 - Links do **VIP Player** (HLS) e **WatchPlay** podem expirar; o addon resolve na hora e mantém cache curto (2 min).
 - O **FenixFlix** exige `Referer`/`Origin` do próprio site nas chamadas de API (o addon já envia) e bloqueia alguns títulos específicos no endpoint de stream (responde "Acesso Banido", que o addon descarta — nesses títulos sobram WatchPlay/VIP Player).
 - O **FenixFlix** retorna 28 itens por catálogo e ignora paginação; o addon repassa `skip` cortando a lista localmente (páginas seguintes ficam vazias, comportamento esperado).
+- **Canais de TV ao vivo** vêm de listas IPTV públicas gratuitas (iptv-org + listas M3U da comunidade). Todos os links foram validados por sonda HTTP no momento da geração, mas podem sair do ar ou mudar de endereço sem aviso — por isso cada canal tem várias fontes (até 8) e o addon mostra todas; se uma falhar, escolha outra. Não há EPG (guia de programação).
+- No **Stremio Web** (navegador), streams `http://` são bloqueados pelo mixed content e links que exigem `Referer` não funcionam; esses casos vêm marcados com `notWebReady: true` e funcionam melhor no **Stremio Desktop**, **Nuvio** ou **VLC**. `.m3u8` em HTTPS sem Referer tocam direto no app.
+- A disponibilidade dos canais depende dos provedores públicos; canais pagos só aparecem quando há um link público ativo naquele momento.
 - Fontes de terceiros podem mudar de domínio/estrutura sem aviso. Se um provedor cair, os demais continuam funcionando (cada provedor roda isolado com `Promise.allSettled` + timeout).
 - O addon **não hospeda nem transmite vídeo**; apenas agrega links públicos, igual ao FrostStream/FenixFlix.
 - Direitos autorais e termos de uso das fontes são de responsabilidade de cada provedor/usuário.
@@ -132,7 +168,8 @@ Com o servidor local rodando, a URL do addon é `http://127.0.0.1:7000/manifest.
 ## Estrutura
 
 ```
-core.js         # lógica do addon (Web Standard: fetch/Request/Response), provedores, cache, landing page
+core.js         # lógica do addon (Web Standard: fetch/Request/Response), provedores, TV, catálogos, cache, landing page
+canais-data.js  # canais de TV ao vivo validados (744 canais, 2057 links, logos e categorias) — gerado a partir de listas IPTV públicas
 server.js       # adaptador Node.js (local/Docker)
 worker.js       # entrada para Cloudflare Workers (e outros runtimes Web Standard)
 wrangler.toml   # configuração do Worker

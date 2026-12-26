@@ -9,6 +9,8 @@
  *   - OpenSubtitles  legendas PT-BR (pob/por)
  */
 
+import { CANAIS } from './canais-data.js';
+
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -179,11 +181,75 @@ async function resolveIds(type, base) {
 /* ----------------------------------------------------------------------------
  * Catálogos (espelham todo o catálogo do FenixFlix + fallback Cinemeta)
  * ------------------------------------------------------------------------- */
+/* Gêneros exibidos em PT-BR -> nomes aceitos pelo Cinemeta (inglês) */
+const GENEROS = [
+  ['Ação', 'Action'],
+  ['Aventura', 'Adventure'],
+  ['Animação', 'Animation'],
+  ['Biografia', 'Biography'],
+  ['Comédia', 'Comedy'],
+  ['Crime', 'Crime'],
+  ['Documentário', 'Documentary'],
+  ['Drama', 'Drama'],
+  ['Família', 'Family'],
+  ['Fantasia', 'Fantasy'],
+  ['Ficção Científica', 'Sci-Fi'],
+  ['Guerra', 'War'],
+  ['História', 'History'],
+  ['Terror', 'Horror'],
+  ['Mistério', 'Mystery'],
+  ['Romance', 'Romance'],
+  ['Suspense', 'Thriller'],
+  ['Faroeste', 'Western'],
+  ['Música', 'Music'],
+  ['Musical', 'Musical'],
+  ['Esporte', 'Sport'],
+  ['Cinema Noir', 'Film-Noir'],
+  ['Curta-metragem', 'Short'],
+];
+const GENERO_LABELS = GENEROS.map(([pt]) => pt);
+const ANOS = ['2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '2017', '2016', '2015'];
+
+const deaccent = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const normTxt = (s) => deaccent(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/* Canais ao vivo (TV) — agrupados por categoria, ids "canais_<categoria>" */
+const TV_CATALOGOS = [
+  ['abertos', '📺 Canais · Abertos'],
+  ['infantil', '📺 Canais · Infantil'],
+  ['filmes', '📺 Canais · Filmes e Séries'],
+  ['esportes', '📺 Canais · Esportes'],
+  ['noticias', '📺 Canais · Notícias'],
+  ['documentarios', '📺 Canais · Documentários'],
+  ['variedades', '📺 Canais · Variedades'],
+  ['musica', '📺 Canais · Música'],
+  ['religiosos', '📺 Canais · Religiosos'],
+  ['regionais', '📺 Canais · Regionais'],
+  ['todos', '📺 Canais · Todos'],
+];
+const CANAIS_POR_ID = new Map(CANAIS.map((c) => [c.id, c]));
+
 const CATALOGS = [
   { type: 'movie', id: 'populares_fenix', name: '🔥 Filmes Populares', extra: [{ name: 'skip', isRequired: false }] },
-  { type: 'series', id: 'populares_fenix', name: '🔥 Séries Populares', extra: [{ name: 'skip', isRequired: false }] },
+  {
+    type: 'movie',
+    id: 'df_genero',
+    name: '🎭 Filmes · por Gênero',
+    extra: [
+      { name: 'genre', options: GENERO_LABELS, isRequired: false },
+      { name: 'skip', isRequired: false },
+    ],
+  },
+  {
+    type: 'movie',
+    id: 'df_ano',
+    name: '📅 Filmes · por Ano',
+    extra: [
+      { name: 'genre', options: ANOS, isRequired: false },
+      { name: 'skip', isRequired: false },
+    ],
+  },
   { type: 'movie', id: 'recentes_servidor', name: '🆕 Filmes Recentes', extra: [{ name: 'skip', isRequired: false }] },
-  { type: 'series', id: 'recentes_servidor', name: '🆕 Séries Recentes', extra: [{ name: 'skip', isRequired: false }] },
   { type: 'movie', id: 'sazonal_fenix', name: '🎄 Datas Especiais', extra: [{ name: 'skip', isRequired: false }] },
   {
     type: 'movie',
@@ -194,10 +260,45 @@ const CATALOGS = [
       { name: 'skip', isRequired: false },
     ],
   },
+  { type: 'series', id: 'populares_fenix', name: '🔥 Séries Populares', extra: [{ name: 'skip', isRequired: false }] },
+  {
+    type: 'series',
+    id: 'df_genero',
+    name: '🎭 Séries · por Gênero',
+    extra: [
+      { name: 'genre', options: GENERO_LABELS, isRequired: false },
+      { name: 'skip', isRequired: false },
+    ],
+  },
+  {
+    type: 'series',
+    id: 'df_ano',
+    name: '📅 Séries · por Ano',
+    extra: [
+      { name: 'genre', options: ANOS, isRequired: false },
+      { name: 'skip', isRequired: false },
+    ],
+  },
+  { type: 'series', id: 'recentes_servidor', name: '🆕 Séries Recentes', extra: [{ name: 'skip', isRequired: false }] },
   {
     type: 'series',
     id: 'busca_fenix',
     name: '🔎 Buscar Séries',
+    extra: [
+      { name: 'search', isRequired: true },
+      { name: 'skip', isRequired: false },
+    ],
+  },
+  ...TV_CATALOGOS.map(([cat, name]) => ({
+    type: 'tv',
+    id: `canais_${cat}`,
+    name,
+    extra: [{ name: 'skip', isRequired: false }],
+  })),
+  {
+    type: 'tv',
+    id: 'busca_canais',
+    name: '🔎 Buscar Canais',
     extra: [
       { name: 'search', isRequired: true },
       { name: 'skip', isRequired: false },
@@ -222,7 +323,81 @@ function parseExtra(seg) {
   return extra;
 }
 
-async function getCatalog(type, id, extra) {
+/* Canais ao vivo: pôster = logo https do canal ou SVG gerado pelo próprio addon */
+function tvPoster(ch, base) {
+  if (/^https:\/\//i.test(ch.logo || '')) return ch.logo;
+  const slug = ch.id.replace(/^dfch:/, '');
+  return `${base}/logo/${encodeURIComponent(slug)}.svg`;
+}
+
+function tvMetaItem(ch, base) {
+  return {
+    id: ch.id,
+    type: 'tv',
+    name: ch.name,
+    poster: tvPoster(ch, base),
+    posterShape: 'square',
+    behaviorHints: { isLive: true },
+  };
+}
+
+function getTvCatalog(id, extra, base) {
+  const skip = Math.max(0, parseInt(extra.skip || '0', 10) || 0);
+  const search = String(extra.search || '').trim();
+  let list = [];
+  if (id === 'busca_canais') {
+    const q = normTxt(search);
+    if (q) {
+      const terms = q.split(' ').filter(Boolean);
+      list = CANAIS.filter((c) => {
+        const n = normTxt(c.name);
+        return terms.every((t) => n.includes(t));
+      });
+    }
+  } else {
+    const cat = id.replace(/^canais_/, '');
+    list = cat === 'todos' ? CANAIS : CANAIS.filter((c) => (c.cats || []).includes(cat));
+  }
+  const sliced = skip > 0 ? list.slice(skip) : list;
+  return { metas: sliced.map((c) => tvMetaItem(c, base)) };
+}
+
+function generoParaIngles(label) {
+  const raw = String(label || '').trim();
+  if (!raw) return '';
+  const exact = GENEROS.find(([pt]) => pt === raw);
+  if (exact) return exact[1];
+  const n = normTxt(raw);
+  const loose = GENEROS.find(([pt]) => normTxt(pt) === n);
+  if (loose) return loose[1];
+  const byEn = GENEROS.find(([, en]) => normTxt(en) === n);
+  return byEn ? byEn[1] : '';
+}
+
+async function getCinemetaCatalog(type, id, extra) {
+  const skip = Math.max(0, parseInt(extra.skip || '0', 10) || 0);
+  const pedido = String(extra.genre || '').trim();
+  let url;
+  if (id === 'df_ano') {
+    const ano = /^\d{4}$/.test(pedido) ? pedido : ANOS[0];
+    url = `${SOURCES.cinemeta}/catalog/${type}/year/genre=${encodeURIComponent(ano)}${skip ? `&skip=${skip}` : ''}.json`;
+  } else {
+    const en = generoParaIngles(pedido);
+    url = en
+      ? `${SOURCES.cinemeta}/catalog/${type}/top/genre=${encodeURIComponent(en)}${skip ? `&skip=${skip}` : ''}.json`
+      : `${SOURCES.cinemeta}/catalog/${type}/top${skip ? `/skip=${skip}` : ''}.json`;
+  }
+  const list = await cached(`cinemeta:${type}:${url}`, 10 * 60 * 1000, async () => {
+    const j = await getJson(url, { timeout: 10000, headers: { Accept: 'application/json' } });
+    return Array.isArray(j?.metas) ? j.metas : [];
+  });
+  return { metas: list.filter((m) => m && m.id && m.name).slice(0, 100) };
+}
+
+async function getCatalog(type, id, extra, base = '') {
+  if (type === 'tv') return getTvCatalog(id, extra, base);
+  if (id === 'df_genero' || id === 'df_ano') return getCinemetaCatalog(type, id, extra);
+
   const skip = Math.max(0, parseInt(extra.skip || '0', 10) || 0);
   const search = String(extra.search || '').trim();
   const isSearch = search.length > 0;
@@ -267,6 +442,82 @@ async function getMeta(type, id) {
     if (c?.meta) return { meta: c.meta };
   }
   return { meta: null };
+}
+
+/* ----------------------------------------------------------------------------
+ * TV ao vivo — meta e streams (canais de listas públicas IPTV validadas)
+ * ------------------------------------------------------------------------- */
+const CAT_NOMES = {
+  abertos: 'Abertos',
+  infantil: 'Infantil',
+  filmes: 'Filmes e Séries',
+  esportes: 'Esportes',
+  noticias: 'Notícias',
+  documentarios: 'Documentários',
+  variedades: 'Variedades',
+  musica: 'Música',
+  religiosos: 'Religiosos',
+  regionais: 'Regionais',
+};
+
+function getTvMeta(id, base) {
+  const ch = CANAIS_POR_ID.get(id);
+  if (!ch) return { meta: null };
+  const cats = (ch.cats || []).map((c) => CAT_NOMES[c] || c).join(' · ');
+  return {
+    meta: {
+      id: ch.id,
+      type: 'tv',
+      name: ch.name,
+      poster: tvPoster(ch, base),
+      posterShape: 'square',
+      description: `📺 ${ch.name} — transmissão ao vivo${cats ? ` (${cats})` : ''}.\nFonte pública de IPTV; se um link falhar, escolha outra fonte.`,
+      behaviorHints: { isLive: true },
+      videos: [],
+    },
+  };
+}
+
+function getTvStreams(id) {
+  const ch = CANAIS_POR_ID.get(id);
+  if (!ch) return [];
+  return (ch.streams || []).map((s, i) => {
+    const isHls = /\.m3u8(\?|#|$)/i.test(s.u);
+    const isHttps = /^https:\/\//i.test(s.u);
+    const needsRef = Boolean(s.r);
+    let host = 'servidor';
+    try {
+      host = new URL(s.u).hostname.replace(/^www\./, '');
+    } catch {
+      /* url inválida: mantém rótulo genérico */
+    }
+    const lines = [
+      `📺 ${ch.name}`,
+      `📡 Ao vivo · ${isHls ? 'HLS' : 'MPEG-TS/MP4'}${s.q ? ' · ' + s.q : ''} · Fonte ${i + 1}`,
+      `🌐 ${host}`,
+    ];
+    const webReady = isHttps && isHls && !needsRef;
+    if (!webReady) {
+      lines.push(
+        needsRef
+          ? '⚠️ Abra no Stremio Desktop / player externo (requer Referer)'
+          : '⚠️ Abra em player externo (Stremio Desktop, Nuvio, VLC)',
+      );
+    }
+    const behaviorHints = {};
+    if (needsRef) {
+      behaviorHints.proxyHeaders = {
+        request: { Referer: s.r, ...(s.a ? { 'User-Agent': s.a } : {}) },
+      };
+    }
+    if (!webReady) behaviorHints.notWebReady = true;
+    return {
+      name: `DiretoFlix BR · ${isHls ? 'HLS' : 'TV'}`,
+      title: lines.join('\n'),
+      url: s.u,
+      behaviorHints,
+    };
+  });
 }
 
 /* ----------------------------------------------------------------------------
@@ -466,19 +717,41 @@ async function getSubtitles(type, rawId) {
  * ------------------------------------------------------------------------- */
 const MANIFEST = {
   id: 'org.diretoflix.br',
-  version: '1.0.0',
+  version: '1.1.0',
   name: 'DiretoFlix BR',
   description:
-    'Filmes e séries em PT-BR direto no player — Dublado e Legendado, sem torrent. Fontes HTTP diretas: FenixFlix (MP4), WatchPlay (HLS), VIP Player (HLS) e legendas PT-BR via OpenSubtitles.',
+    'Filmes, séries e canais de TV ao vivo no Stremio — tudo em PT-BR: Dublado e Legendado, sem torrent. Filmes/séries por gênero e ano (FenixFlix MP4, WatchPlay HLS, VIP Player HLS, legendas PT-BR) e canais abertos/fechados organizados em categorias: Abertos, Infantil, Filmes e Séries, Esportes, Notícias, Documentários, Variedades, Música, Religiosos, Regionais e Busca.',
   resources: ['catalog', 'meta', 'stream', 'subtitles'],
-  types: ['movie', 'series'],
-  idPrefixes: ['tt', 'tmdb:'],
+  types: ['movie', 'series', 'tv'],
+  idPrefixes: ['tt', 'tmdb:', 'dfch:'],
   catalogs: CATALOGS,
   behaviorHints: {
     configurable: false,
     configurationRequired: false,
   },
 };
+
+/** Pôster SVG de reserva para canais sem logo https (cores e iniciais determinísticas). */
+function logoFallbackSvg(name) {
+  const esc = (s) =>
+    String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const words = String(name || '?')
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const stop = new Set(['tv', 'canal', 'de', 'da', 'do', 'das', 'dos', 'e', 'a', 'o', 'as', 'os', 'the', 'of']);
+  const sig = words.filter((w) => !stop.has(w.toLowerCase()));
+  const base = sig.length ? sig : words;
+  const ini =
+    base.length >= 2
+      ? (base[0][0] + base[1][0]).toUpperCase()
+      : (base[0] || '?').slice(0, 2).toUpperCase();
+  let h = 0;
+  for (const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const hue = h % 360;
+  const hue2 = (hue + 42) % 360;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},72%,44%)"/><stop offset="1" stop-color="hsl(${hue2},74%,24%)"/></linearGradient></defs><rect width="300" height="300" rx="40" fill="url(#g)"/><circle cx="252" cy="46" r="96" fill="#ffffff" opacity="0.09"/><circle cx="40" cy="270" r="70" fill="#000000" opacity="0.12"/><text x="150" y="154" text-anchor="middle" dominant-baseline="central" font-family="system-ui,Segoe UI,Arial,sans-serif" font-size="118" font-weight="800" fill="#ffffff" letter-spacing="1">${esc(ini)}</text></svg>`;
+}
 
 /* ----------------------------------------------------------------------------
  * Landing page
@@ -530,9 +803,9 @@ function landingHtml(base) {
 <body>
 <main>
   <section class="hero">
-    <span class="badge"><span class="dot"></span> Addon Stremio • Streams HTTP diretos • Sem torrent</span>
+    <span class="badge"><span class="dot"></span> Addon Stremio • Filmes, Séries e TV ao Vivo • Sem torrent</span>
     <h1>DiretoFlix <span>BR</span></h1>
-    <p class="lead">Filmes e séries em <b>PT-BR</b> — <b>dublados</b> e <b>legendados</b> — direto no player. O addon agrega fontes HTTP (MP4/HLS) do FenixFlix, WatchPlay, VIP Player e legendas PT-BR do OpenSubtitles.</p>
+    <p class="lead">Filmes, séries e <b>canais de TV ao vivo</b> no Stremio — tudo em <b>PT-BR</b>, dublado e legendado, direto no player. Filmes e séries por <b>gênero</b> e <b>ano</b> (FenixFlix MP4, WatchPlay HLS, VIP Player HLS, legendas OpenSubtitles) e canais abertos e fechados organizados em <b>categorias</b>: Abertos, Infantil, Filmes e Séries, Esportes, Notícias, Documentários, Variedades, Música, Religiosos, Regionais, Todos e Busca.</p>
     <div class="actions">
       <a class="btn primary" href="${stremioUrl}">▶ Instalar no Stremio</a>
       <a class="btn ghost" href="${webUrl}" target="_blank" rel="noopener">Abrir no Stremio Web</a>
@@ -542,6 +815,14 @@ function landingHtml(base) {
   </section>
 
   <section class="grid">
+    <div class="card">
+      <h3>📺 TV ao Vivo <span class="tag ok">novo</span></h3>
+      <p>Canais abertos (Globo, SBT, Record, Band, Cultura…) e fechados (Cartoon Network, Discovery Kids, Nickelodeon, Disney, SporTV, Premiere, Telecine, HBO, Megapix, Discovery, History, GloboNews…) em categorias: <b>Canais · Abertos</b>, <b>Infantil</b>, <b>Filmes e Séries</b>, <b>Esportes</b>, <b>Notícias</b>, <b>Documentários</b>, <b>Variedades</b>, <b>Música</b>, <b>Religiosos</b>, <b>Regionais</b>, <b>Todos</b> e <b>Buscar Canais</b>. Vários links por canal.</p>
+    </div>
+    <div class="card">
+      <h3>🎭 Catálogos por Gênero e Ano <span class="tag ok">novo</span></h3>
+      <p>Linhas de filmes e séries por gênero (Ação, Comédia, Terror, Ficção Científica, Romance, Documentário…) e por ano (2015 a 2026) direto no catálogo do Stremio.</p>
+    </div>
     <div class="card">
       <h3>🐦‍🔥 FenixFlix <span class="tag ok">principal</span></h3>
       <p>Catálogo completo (populares, recentes, datas especiais e busca) + streams MP4 diretos em 4K/1080p/HD, dublados e legendados, com vários backends.</p>
@@ -565,12 +846,13 @@ function landingHtml(base) {
     <ol>
       <li>Clique em <b>Instalar no Stremio</b> (ou cole a URL do manifest em <b>Addons → Community Addons</b>).</li>
       <li>Abra um filme ou série e escolha uma fonte: <b>FenixFlix</b> (MP4, dublado/legendado), <b>WatchPlay</b> ou <b>VIP Player</b> (HLS dublado).</li>
-      <li>No Stremio Web, use de preferência o app desktop para as fontes WatchPlay (precisam de Referer).</li>
+      <li>Para TV ao vivo, abra a aba <b>Ao Vivo</b> (ou <b>Board/Descobrir</b>) e escolha uma categoria: <b>Canais · Abertos</b>, <b>Infantil</b>, <b>Filmes e Séries</b>, <b>Esportes</b>, <b>Notícias</b> etc. Cada canal tem várias fontes — se uma não abrir, escolha outra.</li>
+      <li>Canais em <b>.m3u8 (HLS) via HTTPS</b> tocam direto no app. Links marcados com ⚠️ (MPEG-TS/HTTP ou que exigem Referer) abrem melhor no <b>Stremio Desktop</b>, Nuvio ou VLC. No Stremio Web, prefira o app desktop para as fontes WatchPlay.</li>
     </ol>
   </section>
 
   <footer>
-    DiretoFlix BR v1.0.0 • Fontes públicas de terceiros; o addon não hospeda nem transmite vídeo.
+    DiretoFlix BR v1.1.0 • Canais e streams vêm de fontes públicas de terceiros; o addon não hospeda nem transmite vídeo. Links de canais podem oscilar ou sair do ar sem aviso.
   </footer>
 </main>
 </body>
@@ -624,9 +906,10 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
       }
     });
 
+  const base = (baseUrl || url.origin).replace(/\/+$/, '');
+
   // GET /
   if (parts.length === 0) {
-    const base = (baseUrl || url.origin).replace(/\/+$/, '');
     return htmlPage(landingHtml(base));
   }
 
@@ -640,13 +923,27 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
     return json(MANIFEST, { cache: 'public, max-age=3600' });
   }
 
+  // GET /logo/:slug.svg — pôster de reserva dos canais sem logo
+  if (parts[0] === 'logo' && parts.length === 2) {
+    const slug = parts[1].replace(/\.svg$/i, '');
+    const ch = CANAIS_POR_ID.get(`dfch:${slug}`);
+    const name = ch?.name || slug.replace(/-/g, ' ');
+    return new Response(logoFallbackSvg(name), {
+      headers: {
+        'Content-Type': 'image/svg+xml; charset=utf-8',
+        'Cache-Control': 'public, max-age=86400',
+        ...CORS,
+      },
+    });
+  }
+
   // GET /catalog/:type/:id.json  ou  /catalog/:type/:id/:extra.json
   if (parts[0] === 'catalog' && parts.length >= 3) {
     const type = parts[1];
-    if (type !== 'movie' && type !== 'series') return json({ metas: [] });
+    if (type !== 'movie' && type !== 'series' && type !== 'tv') return json({ metas: [] });
     const id = parts[2].replace(/\.json$/i, '');
     const extraSeg = parts.length > 3 ? parts.slice(3).join('/').replace(/\.json$/i, '') : '';
-    const data = await getCatalog(type, id, parseExtra(extraSeg));
+    const data = await getCatalog(type, id, parseExtra(extraSeg), base);
     return json(data, { cache: 'public, max-age=300' });
   }
 
@@ -654,6 +951,7 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
   if (parts[0] === 'meta' && parts.length === 3) {
     const type = parts[1];
     const id = parts[2].replace(/\.json$/i, '');
+    if (type === 'tv') return json(getTvMeta(id, base), { cache: 'public, max-age=3600' });
     if (type !== 'movie' && type !== 'series') return json({ meta: null });
     const data = await cached(`meta:${type}:${id}`, 6 * 60 * 60 * 1000, () => getMeta(type, id));
     return json(data, { cache: 'public, max-age=3600' });
@@ -663,6 +961,7 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
   if (parts[0] === 'stream' && parts.length === 3) {
     const type = parts[1];
     const id = parts[2].replace(/\.json$/i, '');
+    if (type === 'tv') return json({ streams: getTvStreams(id) });
     if (type !== 'movie' && type !== 'series') return json({ streams: [] });
     const streams = await getStreams(type, id);
     return json({ streams });
