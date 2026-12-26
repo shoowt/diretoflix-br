@@ -65,12 +65,18 @@ async function fetchTimed(url, init = {}, timeout = 9000) {
 
 async function httpGet(url, { headers = {}, timeout = 9000 } = {}) {
   try {
+    // O FenixFlix exige Referer/Origin do próprio site (proteção anti-hotlink);
+    // sem isso, IPs de datacenter (ex.: Cloudflare Workers) recebem 403.
+    const fenixHeaders = /(^|\.)fenixhub\.online$/i.test(new URL(url).hostname)
+      ? { Referer: `${SOURCES.fenix}/`, Origin: SOURCES.fenix }
+      : {};
     const res = await fetchTimed(
       url,
       {
         headers: {
           'User-Agent': UA,
           'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+          ...fenixHeaders,
           ...headers,
         },
         redirect: 'follow',
@@ -622,44 +628,6 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
   // GET /health
   if (parts.length === 1 && parts[0] === 'health') {
     return json({ ok: true, addon: MANIFEST.id, version: MANIFEST.version });
-  }
-
-  // GET /diag (diagnóstico temporário)
-  if (parts.length === 1 && parts[0] === 'diag') {
-    const target = `${SOURCES.fenix}/catalog/movie/populares_fenix.json`;
-    const sample = url.searchParams.get('s') || '';
-    const probes = {
-      allorigins_raw: `https://api.allorigins.win/raw?url=${encodeURIComponent(target)}`,
-      allorigins_get: `https://api.allorigins.win/get?url=${encodeURIComponent(target)}`,
-      whateverorigin: `https://whateverorigin.org/get?url=${encodeURIComponent(target)}`,
-      corsproxy_html: `https://cors-proxy.htmldriven.com/?url=${encodeURIComponent(target)}`,
-      corsfix: `https://proxy.corsfix.com/?${target}`,
-      yacdn: `https://yacdn.org/proxy/${target}`,
-      cors_anywhere: `https://cors-anywhere.herokuapp.com/${target}`,
-      cors_eu: `https://cors.eu.org/${target}`,
-      api_microlink: `https://api.microlink.io/?url=${encodeURIComponent(target)}&meta=false&data.text.selector=body&data.text.type=text`,
-      jsonp_afeld: `https://jsonp.afeld.me/?url=${encodeURIComponent(target)}`,
-      fenix_http: target.replace('https://', 'http://'),
-    };
-    if (sample && /^https:\/\/[a-z0-9.-]*fenixhub\.online\//.test(sample)) probes.stream_fenix = sample;
-    const variants = {
-      v_origin: [target, { headers: { Origin: 'https://fenixflix.fenixhub.online', Referer: 'https://fenixflix.fenixhub.online/' } }],
-      v_any: [target, { headers: { Accept: '*/*', Referer: 'https://fenixflix.fenixhub.online/' } }],
-      v_cf: [target, { headers: { 'User-Agent': 'curl/8.5.0', Accept: '*/*', 'Accept-Encoding': 'identity' } }],
-      v_plain: [target, { headers: {} }],
-    };
-    const out = {};
-    await Promise.all(
-      [
-        ...Object.entries(probes).map(([k, u]) => [k, u, {}]),
-        ...Object.entries(variants).map(([k, v]) => [k, v[0], { ...v[1], timeout: 20000 }]),
-      ].map(async ([k, u, extra]) => {
-        const t0 = Date.now();
-        const r = await httpGet(u, { timeout: 20000, ...extra });
-        out[k] = { ok: r.ok, status: r.status, err: r.error || null, ms: Date.now() - t0, bytes: r.text.length, sample: r.text.slice(0, 80).replace(/\s+/g, ' ') };
-      }),
-    );
-    return json({ runtime: typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : 'node', out });
   }
 
   // GET /manifest.json
