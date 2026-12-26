@@ -624,6 +624,16 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
     return json({ ok: true, addon: MANIFEST.id, version: MANIFEST.version });
   }
 
+  // GET /diag (diagnóstico dos provedores
+  if (parts.length === 1 && parts[0] === 'diag') {
+    const t0 = Date.now();
+    const r = await httpGet(`${SOURCES.fenix}/catalog/movie/populares_fenix.json`, { timeout: 10000, headers: { Accept: 'application/json' } });
+    return json({
+      runtime: typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : 'node',
+      fenix: { ok: r.ok, status: r.status, error: r.error || null, ms: Date.now() - t0, bytes: r.text.length, sample: r.text.slice(0, 120) },
+    });
+  }
+
   // GET /manifest.json
   if (parts.length === 1 && parts[0] === 'manifest.json') {
     return json(MANIFEST, { cache: 'public, max-age=3600' });
