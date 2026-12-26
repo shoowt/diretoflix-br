@@ -633,18 +633,24 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
   // GET /diag (temporário)
   if (parts.length === 1 && parts[0] === 'diag') {
     const id = url.searchParams.get('id') || 'tt0133093';
-    const urls = {
-      stream: `${SOURCES.fenix}/stream/movie/${id}.json`,
-      meta: `${SOURCES.fenix}/meta/movie/${id}.json`,
-    };
+    const u = `${SOURCES.fenix}/stream/movie/${id}.json`;
+    const plus = u.replace('fenixflix.', 'fnxplus.');
     const out = {};
-    await Promise.all(
-      Object.entries(urls).map(async ([k, u]) => {
-        const t0 = Date.now();
-        const r = await httpGet(u, { timeout: 15000, headers: { Accept: 'application/json' } });
-        out[k] = { ok: r.ok, status: r.status, ms: Date.now() - t0, bytes: r.text.length, sample: r.text.slice(0, 260).replace(/\s+/g, ' ') };
-      }),
-    );
+    const run = async (k, target, headers) => {
+      const t0 = Date.now();
+      const r = await httpGet(target, { timeout: 12000, headers });
+      out[k] = { status: r.status, ms: Date.now() - t0, bytes: r.text.length, sample: r.text.slice(0, 150).replace(/\s+/g, ' ') };
+    };
+    const ip = '45.65.158.209';
+    await Promise.all([
+      run('base', u, {}),
+      run('xff', u, { 'X-Forwarded-For': ip }),
+      run('xrealip', u, { 'X-Real-IP': ip }),
+      run('cfip', u, { 'CF-Connecting-IP': ip }),
+      run('allip', u, { 'X-Forwarded-For': ip, 'X-Real-IP': ip, 'True-Client-IP': ip }),
+      run('stremio', u, { 'User-Agent': 'Stremio/4.4.168 (Windows)', Accept: '*/*' }),
+      run('fnxplus', plus, { Referer: 'https://fnxplus.fenixhub.online/', Origin: 'https://fnxplus.fenixhub.online' }),
+    ]);
     return json(out);
   }
 
