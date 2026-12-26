@@ -282,7 +282,12 @@ async function fenixStreams(type, ids, season, episode) {
 
   for (const u of urls) {
     const j = await getJson(u, { timeout: 9000, headers: { Accept: 'application/json' } });
-    const list = Array.isArray(j?.streams) ? j.streams.filter((s) => s && s.url) : [];
+    // O FenixFlix devolve um stream "Acesso Banido" (sem URL) para títulos bloqueados; descartamos.
+    const list = Array.isArray(j?.streams)
+      ? j.streams.filter(
+          (s) => s && s.url && !/(acesso\s+banido|banido do servidor)/i.test(`${s.name || ''} ${s.title || ''}`),
+        )
+      : [];
     if (list.length) {
       return list.map((s) => ({
         ...s,
@@ -628,30 +633,6 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
   // GET /health
   if (parts.length === 1 && parts[0] === 'health') {
     return json({ ok: true, addon: MANIFEST.id, version: MANIFEST.version });
-  }
-
-  // GET /diag (temporário)
-  if (parts.length === 1 && parts[0] === 'diag') {
-    const id = url.searchParams.get('id') || 'tt0133093';
-    const u = `${SOURCES.fenix}/stream/movie/${id}.json`;
-    const plus = u.replace('fenixflix.', 'fnxplus.');
-    const out = {};
-    const run = async (k, target, headers) => {
-      const t0 = Date.now();
-      const r = await httpGet(target, { timeout: 12000, headers });
-      out[k] = { status: r.status, ms: Date.now() - t0, bytes: r.text.length, sample: r.text.slice(0, 150).replace(/\s+/g, ' ') };
-    };
-    const ip = '45.65.158.209';
-    await Promise.all([
-      run('base', u, {}),
-      run('xff', u, { 'X-Forwarded-For': ip }),
-      run('xrealip', u, { 'X-Real-IP': ip }),
-      run('cfip', u, { 'CF-Connecting-IP': ip }),
-      run('allip', u, { 'X-Forwarded-For': ip, 'X-Real-IP': ip, 'True-Client-IP': ip }),
-      run('stremio', u, { 'User-Agent': 'Stremio/4.4.168 (Windows)', Accept: '*/*' }),
-      run('fnxplus', plus, { Referer: 'https://fnxplus.fenixhub.online/', Origin: 'https://fnxplus.fenixhub.online' }),
-    ]);
-    return json(out);
   }
 
   // GET /manifest.json

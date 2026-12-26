@@ -2,9 +2,17 @@
 
 Addon para Stremio/Nuvio com **filmes e séries em PT-BR** usando apenas **streams HTTP diretos** (MP4 e HLS) — nada de torrent, nada de login. Zero dependências externas (JS puro, roda em Node 18+, Cloudflare Workers ou qualquer runtime Web Standard).
 
+## ✅ Já está no ar (hospedado na Cloudflare, sempre ligado)
+
+- **Instalar:** https://diretoflix-br.marcosgspires04.workers.dev/
+- **Manifest:** `https://diretoflix-br.marcosgspires04.workers.dev/manifest.json`
+- **Link direto Stremio:** `stremio://diretoflix-br.marcosgspires04.workers.dev/manifest.json`
+
+Qualquer pessoa pode usar essa URL no Stremio (PC, celular, TV) ou no Nuvio — não precisa de nada ligado no seu PC. O deploy é automático: todo `git push` na branch `main` gera uma nova versão no Worker.
+
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/shoowt/diretoflix-br)
 
-> **Quer só usar, sem ligar nada no PC?** Clique no botão acima, faça login grátis na Cloudflare e o addon ganha uma URL pública HTTPS (`https://diretoflix-br.<seu-subdominio>.workers.dev/manifest.json`) que funciona para qualquer pessoa, em qualquer aparelho, 24h por dia. Veja o passo a passo em [Publicar de graça](#publicar-de-graça-recomendado).
+> Quer hospedar na **sua própria conta** Cloudflare? Clique no botão acima, faça login grátis e o addon ganha uma URL pública HTTPS (`https://diretoflix-br.<seu-subdominio>.workers.dev/manifest.json`). Veja o passo a passo em [Publicar de graça](#publicar-de-graça-recomendado).
 
 ## Fontes agregadas
 
@@ -115,6 +123,7 @@ Com o servidor local rodando, a URL do addon é `http://127.0.0.1:7000/manifest.
 
 - **WatchPlay** exige `Referer: https://v2.watchplay.shop/`; por isso o stream é marcado com `behaviorHints.proxyHeaders`. No Stremio Web puro (navegador) pode falhar; use o app desktop ou Nuvio.
 - Links do **VIP Player** (HLS) e **WatchPlay** podem expirar; o addon resolve na hora e mantém cache curto (2 min).
+- O **FenixFlix** exige `Referer`/`Origin` do próprio site nas chamadas de API (o addon já envia) e bloqueia alguns títulos específicos no endpoint de stream (responde "Acesso Banido", que o addon descarta — nesses títulos sobram WatchPlay/VIP Player).
 - O **FenixFlix** retorna 28 itens por catálogo e ignora paginação; o addon repassa `skip` cortando a lista localmente (páginas seguintes ficam vazias, comportamento esperado).
 - Fontes de terceiros podem mudar de domínio/estrutura sem aviso. Se um provedor cair, os demais continuam funcionando (cada provedor roda isolado com `Promise.allSettled` + timeout).
 - O addon **não hospeda nem transmite vídeo**; apenas agrega links públicos, igual ao FrostStream/FenixFlix.

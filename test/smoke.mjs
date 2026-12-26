@@ -114,13 +114,21 @@ try {
     }
   }
 
-  // 5) streams — série (Breaking Bad 1x1) com id IMDb
-  const ser = await getJson('/stream/series/tt0903747:1:1.json');
+  // 5) streams — série (Game of Thrones 1x1) com id IMDb
+  // Obs.: o FenixFlix bloqueia alguns títulos específicos (ex.: Breaking Bad) e devolve "Acesso Banido";
+  // nesses casos o addon descarta o bloqueado e sobram WatchPlay/VIP Player.
+  const ser = await getJson('/stream/series/tt0944947:1:1.json');
   const sList = ser.streams || [];
-  ok(sList.some((s) => /FenixFlix/i.test(s.name || '')), 'série tt0903747:1:1 tem FenixFlix', `${sList.length} fontes`);
-  ok(sList.some((s) => /WatchPlay/i.test(s.name || '')), 'série tt0903747:1:1 tem WatchPlay');
-  const serTitle = (sList.find((s) => /FenixFlix/i.test(s.name || '')) || {}).title || '';
-  ok(/T01|1x01|S01/i.test(serTitle) || serTitle.length > 0, 'título do episódio presente', serTitle.replace(/\n/g, ' / ').slice(0, 80));
+  ok(sList.length > 0, 'série tt0944947:1:1 tem fontes', `${sList.length} fontes`);
+  ok(sList.some((s) => /WatchPlay/i.test(s.name || '')), 'série tt0944947:1:1 tem WatchPlay');
+  ok(!sList.some((s) => /Banido/i.test(`${s.name || ''} ${s.title || ''}`)), 'sem streams "Acesso Banido"');
+  const serFenix = sList.filter((s) => /FenixFlix/i.test(s.name || ''));
+  if (serFenix.length) {
+    const serTitle = serFenix[0].title || '';
+    ok(/S01|T01|1x01/i.test(serTitle), 'título do episódio presente', serTitle.replace(/\n/g, ' / ').slice(0, 80));
+  } else {
+    console.log('ℹ️  FenixFlix sem streams para tt0944947:1:1 agora (título bloqueado na fonte); WatchPlay/VIP seguem.');
+  }
 
   // 6) streams — id tmdb (Duna 2021)
   const stTmdb = await getJson('/stream/movie/tmdb:438631.json');
