@@ -630,6 +630,24 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
     return json({ ok: true, addon: MANIFEST.id, version: MANIFEST.version });
   }
 
+  // GET /diag (temporário)
+  if (parts.length === 1 && parts[0] === 'diag') {
+    const id = url.searchParams.get('id') || 'tt0133093';
+    const urls = {
+      stream: `${SOURCES.fenix}/stream/movie/${id}.json`,
+      meta: `${SOURCES.fenix}/meta/movie/${id}.json`,
+    };
+    const out = {};
+    await Promise.all(
+      Object.entries(urls).map(async ([k, u]) => {
+        const t0 = Date.now();
+        const r = await httpGet(u, { timeout: 15000, headers: { Accept: 'application/json' } });
+        out[k] = { ok: r.ok, status: r.status, ms: Date.now() - t0, bytes: r.text.length, sample: r.text.slice(0, 260).replace(/\s+/g, ' ') };
+      }),
+    );
+    return json(out);
+  }
+
   // GET /manifest.json
   if (parts.length === 1 && parts[0] === 'manifest.json') {
     return json(MANIFEST, { cache: 'public, max-age=3600' });
