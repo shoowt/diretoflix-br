@@ -7,6 +7,7 @@ Addon para Stremio/Nuvio com **filmes e séries em PT-BR** (dublado + legendado)
 - **Instalar:** https://diretoflix-br.marcosgspires04.workers.dev/
 - **Manifest:** `https://diretoflix-br.marcosgspires04.workers.dev/manifest.json`
 - **Link direto Stremio:** `stremio://diretoflix-br.marcosgspires04.workers.dev/manifest.json`
+- **Lista M3U (IPTV):** `https://diretoflix-br.marcosgspires04.workers.dev/playlist.m3u` (filtros: `?cat=esportes`, `?q=globo`, `?all=1`)
 
 Qualquer pessoa pode usar essa URL no Stremio (PC, celular, TV) ou no Nuvio — não precisa de nada ligado no seu PC. O deploy é automático: todo `git push` na branch `main` gera uma nova versão no Worker.
 
@@ -57,6 +58,7 @@ Detalhes técnicos:
 - **Fontes:** cada canal tem até 8 links ordenados (https > http, `.m3u8` > `.ts/.mp4`, menor latência). O `/stream/tv/dfch:<slug>.json` devolve todas as fontes com título (`📺 canal · 📡 Ao vivo · HLS/MPEG-TS · Fonte N · 🌐 host`).
 - **Compatibilidade:** links `.m3u8` em HTTPS sem Referer tocam direto no app; links HTTP, `.ts` ou com Referer são marcados com `behaviorHints.notWebReady: true` e instrução para abrir no **Stremio Desktop / Nuvio / VLC** (e recebem `proxyHeaders.request.Referer` quando necessário).
 - **Manutenção:** os dados de canais ficam em `canais-data.js` (`export const CANAIS = [{ id, name, logo, cats, streams: [{ u, r?, a?, q? }] }]`), gerados a partir de listas IPTV públicas validadas por sonda HTTP real. Links de canais gratuitos podem cair com o tempo; cada canal tem várias fontes alternativas.
+- **Lista M3U (IPTV):** os mesmos canais também saem em `GET /playlist.m3u` (`#EXTM3U` + `#EXTINF` com `tvg-id`, `tvg-name`, `tvg-logo`, `group-title`, e `#EXTVLCOPT` de User-Agent/Referer quando a fonte exige). Aceita `?cat=esportes`, `?q=globo` e `?all=1` para incluir todas as fontes de cada canal.
 
 ## O que descobrimos sobre o FrostStream
 
@@ -147,6 +149,7 @@ Com o servidor local rodando, a URL do addon é `http://127.0.0.1:7000/manifest.
 |---|---|
 | `GET /` | Página inicial com instalação |
 | `GET /manifest.json` | Manifest (`types: movie, series, tv`; 23 catálogos: Populares, Recentes, Datas Especiais, Busca, Gênero/Ano de filmes e séries, e 12 de TV) |
+| `GET /playlist.m3u` | **Lista M3U (IPTV)** com os canais ao vivo em PT-BR, pronta para TiviMate, IPTV Smarters, VLC, Kodi etc. Alias: `/lista.m3u`, `/canais.m3u`, `/playlist.m3u8`. Filtros: `?cat=<categoria>` (ex.: `esportes`, `noticias`, `abertos`, `filmes`…), `?q=<nome>` e `?all=1` (todas as fontes de cada canal; padrão = 1 por canal) |
 | `GET /catalog/:type/:id.json` | Catálogo: filmes/séries (FenixFlix; Cinemeta em populares/busca, gênero e ano) e TV (`canais_<categoria>`, `busca_canais`). Suporta `search=`, `genre=`, `skip` |
 | `GET /meta/:type/:id.json` | Metadados de filmes/séries (FenixFlix com fallback Cinemeta) e de canais `dfch:<slug>` (`isLive: true`) |
 | `GET /stream/:type/:id.json` | Filmes/séries: FenixFlix + WatchPlay + VIP Player + MegaEmbed + FSHD + AnimesDigital (deduplicado, cache de 2 min). TV: todas as fontes do canal |
@@ -156,7 +159,7 @@ Com o servidor local rodando, a URL do addon é `http://127.0.0.1:7000/manifest.
 
 ## Testes
 
-`npm test` sobe o servidor numa porta aleatória e valida ao vivo: manifest, catálogos (FenixFlix, gênero/ano e TV por categoria), total de canais e ausência de canais estrangeiros, busca de canais, meta e streams de TV (incluindo pôster SVG de reserva), streams de filme e série, playability do MP4 do FenixFlix (HTTP Range), HLS do WatchPlay/FSHD/AnimesDigital com Referer, HLS do MegaEmbed quando disponível, legendas PT-BR e a entrada `worker.js` (Web Standard) usada pela Cloudflare.
+`npm test` sobe o servidor numa porta aleatória e valida ao vivo: manifest, catálogos (FenixFlix, gênero/ano e TV por categoria), total de canais e ausência de canais estrangeiros, busca de canais, playlist M3U completa/filtrada (`/playlist.m3u`, `?cat=`, `?q=`, `?all=1`), meta e streams de TV (incluindo pôster SVG de reserva), streams de filme e série, playability do MP4 do FenixFlix (HTTP Range), HLS do WatchPlay/FSHD/AnimesDigital com Referer, HLS do MegaEmbed quando disponível, legendas PT-BR e a entrada `worker.js` (Web Standard) usada pela Cloudflare.
 
 ## Limitações e avisos
 

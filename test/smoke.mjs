@@ -57,7 +57,7 @@ try {
   // 1) manifest
   const manifest = await getJson('/manifest.json');
   ok(manifest.id === 'org.diretoflix.br', 'manifest id', manifest.id);
-  ok(/^1\.2\./.test(manifest.version || ''), 'manifest versão 1.2.x', manifest.version);
+  ok(/^1\.3\./.test(manifest.version || ''), 'manifest versão 1.3.x', manifest.version);
   ok(/MegaEmbed/.test(manifest.description || '') && /FSHD/.test(manifest.description || '') && /AnimesDigital/.test(manifest.description || ''), 'manifest cita MegaEmbed, FSHD e AnimesDigital');
   ok(['catalog', 'meta', 'stream', 'subtitles'].every((r) => manifest.resources.includes(r)), 'manifest resources');
   ok(manifest.catalogs.length >= 5, 'manifest catálogos', String(manifest.catalogs.length));
@@ -141,6 +141,36 @@ try {
   ok(manifest.catalogs.filter((c) => c.type === 'tv').length >= 12, 'manifest mantém 12+ catálogos de TV');
   const tvBusca = await getJson('/catalog/tv/busca_canais/search=globo.json');
   ok((tvBusca.metas || []).length >= 5 && (tvBusca.metas || []).every((m) => /globo/i.test(m.name)), 'TV · Buscar Canais "globo"', `${(tvBusca.metas || []).length} canais`);
+
+  // playlist M3U (IPTV) dos canais ao vivo
+  {
+    const r = await fetch(`${BASE}/playlist.m3u`, { signal: AbortSignal.timeout(30000) });
+    const m3u = await r.text();
+    const extinf = (m3u.match(/^#EXTINF/gm) || []).length;
+    const urls = (m3u.match(/^https?:\/\//gm) || []).length;
+    ok(
+      r.ok && /^#EXTM3U/.test(m3u) && extinf === (tvTodos.metas || []).length && urls === extinf && /group-title="📺 Canais · Abertos"/.test(m3u),
+      'playlist M3U completa (/playlist.m3u)',
+      `${extinf} canais · ${urls} links · ${r.headers.get('content-type')}`,
+    );
+    const rEsp = await fetch(`${BASE}/playlist.m3u?cat=esportes`, { signal: AbortSignal.timeout(30000) });
+    const m3uEsp = await rEsp.text();
+    const extEsp = (m3uEsp.match(/^#EXTINF/gm) || []).length;
+    const groupsEsp = [...new Set([...m3uEsp.matchAll(/group-title="([^"]+)"/g)].map((m) => m[1]))];
+    ok(rEsp.ok && extEsp === (tvEsportes.metas || []).length && groupsEsp.length === 1 && /Esportes/.test(groupsEsp[0]), 'playlist M3U filtrada por categoria (?cat=esportes)', `${extEsp} canais`);
+    const rBusca = await fetch(`${BASE}/lista.m3u?q=globo`, { signal: AbortSignal.timeout(30000) });
+    const m3uBusca = await rBusca.text();
+    const nomesBusca = [...m3uBusca.matchAll(/tvg-name="([^"]+)"/g)].map((m) => m[1]);
+    ok(rBusca.ok && nomesBusca.length >= 5 && nomesBusca.every((n) => /globo/i.test(n)), 'playlist M3U filtrada por busca (?q=globo)', `${nomesBusca.length} canais`);
+    const rAll = await fetch(`${BASE}/canais.m3u8?all=1`, { signal: AbortSignal.timeout(30000) });
+    const m3uAll = await rAll.text();
+    const extAll = (m3uAll.match(/^#EXTINF/gm) || []).length;
+    const extTotal = (tvTodos.metas || []).length;
+    const allPath = new URL(rAll.url).pathname;
+    const linksAll = (m3uAll.match(/^https?:\/\//gm) || []).length;
+    const vlcOpt = (m3uAll.match(/^#EXTVLCOPT:/gm) || []).length;
+    ok(rAll.ok && extAll > extTotal && linksAll === extAll && vlcOpt > 0 && /\.m3u8?$/i.test(allPath), 'playlist M3U com todas as fontes (?all=1)', `${extAll} links p/ ${extTotal} canais`);
+  }
 
   // pôster de reserva: canais sem logo usam SVG gerado pelo addon
   const semLogo = [...(tvInfantil.metas || []), ...(tvTodos.metas || [])].find((m) => /\/logo\/.+\.svg$/.test(m.poster || ''));

@@ -603,6 +603,77 @@ function getTvStreams(id) {
   });
 }
 
+/* Lista M3U (IPTV) — canais ao vivo para TiviMate, IPTV Smarters, VLC, Kodi etc. */
+const TV_GROUP_ORDER = [
+  'abertos',
+  'infantil',
+  'filmes',
+  'esportes',
+  'noticias',
+  'documentarios',
+  'variedades',
+  'musica',
+  'religiosos',
+  'regionais',
+];
+
+function m3uClean(s) {
+  return String(s ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/"/g, "'")
+    .trim();
+}
+
+function tvGroupTitle(ch) {
+  const cats = ch.cats || [];
+  const cat = TV_GROUP_ORDER.find((c) => cats.includes(c)) || 'variedades';
+  return `📺 Canais · ${CAT_NOMES[cat] || cat}`;
+}
+
+/**
+ * Monta a playlist M3U (UTF-8) dos canais ao vivo.
+ * Filtros opcionais: cat (categoria/slug/rótulo), q (busca por nome), all (todas as fontes por canal).
+ */
+function buildM3uPlaylist({ base = '', cat = '', q = '', all = false } = {}) {
+  const wantCat = normTxt(cat);
+  const terms = normTxt(q).split(' ').filter(Boolean);
+  const list = CANAIS.filter((ch) => {
+    if (!(ch.streams || []).length) return false;
+    if (wantCat && wantCat !== 'todos') {
+      const hit = (ch.cats || []).some((c) => {
+        const slug = normTxt(c);
+        const label = normTxt(CAT_NOMES[c] || c);
+        return slug === wantCat || label === wantCat;
+      });
+      if (!hit) return false;
+    }
+    if (terms.length) {
+      const n = normTxt(ch.name);
+      if (!terms.every((t) => n.includes(t))) return false;
+    }
+    return true;
+  });
+
+  const lines = ['#EXTM3U'];
+  for (const ch of list) {
+    const group = tvGroupTitle(ch);
+    const logo = tvPoster(ch, base);
+    const streams = all ? ch.streams : ch.streams.slice(0, 1);
+    streams.forEach((s, i) => {
+      const isHls = /\.m3u8(\?|#|$)/i.test(s.u);
+      const label =
+        all && ch.streams.length > 1 ? `${ch.name} (${isHls ? 'HLS' : 'TV'} · Fonte ${i + 1})` : ch.name;
+      lines.push(
+        `#EXTINF:-1 tvg-id="${m3uClean(ch.id)}" tvg-name="${m3uClean(ch.name)}" tvg-logo="${m3uClean(logo)}" group-title="${m3uClean(group)}",${m3uClean(label)}`,
+      );
+      if (s.a) lines.push(`#EXTVLCOPT:http-user-agent=${m3uClean(s.a)}`);
+      if (s.r) lines.push(`#EXTVLCOPT:http-referrer=${m3uClean(s.r)}`);
+      lines.push(String(s.u).trim());
+    });
+  }
+  return lines.join('\n') + '\n';
+}
+
 /* ----------------------------------------------------------------------------
  * Provedores de stream
  * ------------------------------------------------------------------------- */
@@ -1290,10 +1361,10 @@ async function getSubtitles(type, rawId) {
  * ------------------------------------------------------------------------- */
 const MANIFEST = {
   id: 'org.diretoflix.br',
-  version: '1.2.0',
+  version: '1.3.0',
   name: 'DiretoFlix BR',
   description:
-    'Filmes, séries e canais de TV ao vivo no Stremio — tudo em PT-BR: Dublado e Legendado, sem torrent. Filmes/séries por gênero e ano (FenixFlix MP4, WatchPlay HLS, VIP Player HLS, MegaEmbed HLS, FSHD HLS 1080p, AnimesDigital HLS, legendas PT-BR) e canais 100% em português do Brasil organizados em categorias: Abertos, Infantil, Filmes e Séries, Esportes, Notícias, Documentários, Variedades, Música, Religiosos, Regionais e Busca.',
+    'Filmes, séries e canais de TV ao vivo no Stremio — tudo em PT-BR: Dublado e Legendado, sem torrent. Filmes/séries por gênero e ano (FenixFlix MP4, WatchPlay HLS, VIP Player HLS, MegaEmbed HLS, FSHD HLS 1080p, AnimesDigital HLS, legendas PT-BR) e canais 100% em português do Brasil organizados em categorias: Abertos, Infantil, Filmes e Séries, Esportes, Notícias, Documentários, Variedades, Música, Religiosos, Regionais e Busca. Inclui lista M3U para apps de IPTV em /playlist.m3u.',
   resources: ['catalog', 'meta', 'stream', 'subtitles'],
   types: ['movie', 'series', 'tv'],
   idPrefixes: ['tt', 'tmdb:', 'dfch:'],
@@ -1333,6 +1404,7 @@ function landingHtml(base) {
   const manifestUrl = `${base}/manifest.json`;
   const stremioUrl = manifestUrl.replace(/^https?:\/\//, 'stremio://');
   const webUrl = `https://web.stremio.com/#/addons?addon=${encodeURIComponent(manifestUrl)}`;
+  const playlistUrl = `${base}/playlist.m3u`;
   const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(base);
   return `<!doctype html>
 <html lang="pt-BR">
@@ -1382,8 +1454,10 @@ function landingHtml(base) {
     <div class="actions">
       <a class="btn primary" href="${stremioUrl}">▶ Instalar no Stremio</a>
       <a class="btn ghost" href="${webUrl}" target="_blank" rel="noopener">Abrir no Stremio Web</a>
+      <a class="btn ghost" href="${playlistUrl}" target="_blank" rel="noopener">📥 Lista M3U (IPTV)</a>
     </div>
     <div class="url"><span style="color:var(--dim);font-size:13px">URL do manifest:</span><code>${manifestUrl}</code></div>
+    <div class="url"><span style="color:var(--dim);font-size:13px">Lista M3U dos canais:</span><code>${playlistUrl}</code></div>
     <div class="warn">⚠️ Você está acessando por <b>localhost</b>: esse endereço só funciona no seu computador. Para usar no celular, TV ou em qualquer lugar, publique o addon (veja o README) e use a URL pública.</div>
   </section>
 
@@ -1391,6 +1465,10 @@ function landingHtml(base) {
     <div class="card">
       <h3>📺 TV ao Vivo <span class="tag ok">100% PT-BR</span></h3>
       <p>Canais abertos (Globo, SBT, Record, Band, Cultura…) e fechados (Cartoon Network, Discovery Kids, Nickelodeon, SporTV, Premiere, Telecine, HBO, Megapix, Discovery, History, GloboNews…) em categorias: <b>Canais · Abertos</b>, <b>Infantil</b>, <b>Filmes e Séries</b>, <b>Esportes</b>, <b>Notícias</b>, <b>Documentários</b>, <b>Variedades</b>, <b>Música</b>, <b>Religiosos</b>, <b>Regionais</b>, <b>Todos</b> e <b>Buscar Canais</b>. Só canais em português do Brasil, sem canais em espanhol, inglês ou português de Portugal. Vários links por canal.</p>
+    </div>
+    <div class="card">
+      <h3>📥 Lista M3U para IPTV <span class="tag ok">novo</span></h3>
+      <p>Os 676 canais ao vivo também em uma playlist <b>M3U</b> pronta para <b>TiviMate, IPTV Smarters, VLC, Kodi</b> e similares: <code>/playlist.m3u</code>. Filtre por categoria com <code>?cat=esportes</code> (ou <code>abertos</code>, <code>filmes</code>, <code>noticias</code>…), por nome com <code>?q=globo</code>, e inclua todas as fontes de cada canal com <code>?all=1</code>.</p>
     </div>
     <div class="card">
       <h3>🎭 Catálogos por Gênero e Ano <span class="tag ok">novo</span></h3>
@@ -1433,11 +1511,12 @@ function landingHtml(base) {
       <li>Abra um filme ou série e escolha uma fonte: <b>FenixFlix</b> (MP4, dublado/legendado), <b>WatchPlay</b>, <b>VIP Player</b>, <b>MegaEmbed</b>, <b>FSHD</b> ou <b>AnimesDigital</b> (HLS). Se uma fonte falhar, tente outra — várias cobrem o mesmo título.</li>
       <li>Para TV ao vivo, abra a aba <b>Ao Vivo</b> (ou <b>Board/Descobrir</b>) e escolha uma categoria: <b>Canais · Abertos</b>, <b>Infantil</b>, <b>Filmes e Séries</b>, <b>Esportes</b>, <b>Notícias</b> etc. Cada canal tem várias fontes — se uma não abrir, escolha outra.</li>
       <li>Canais em <b>.m3u8 (HLS) via HTTPS</b> tocam direto no app. Links marcados com ⚠️ (MPEG-TS/HTTP ou que exigem Referer) abrem melhor no <b>Stremio Desktop</b>, Nuvio ou VLC. No Stremio Web, prefira o app desktop para as fontes WatchPlay.</li>
+      <li>Prefere um app de IPTV? Copie a <b>Lista M3U</b> <code>${playlistUrl}</code> e cole em <b>TiviMate, IPTV Smarters, VLC, Kodi</b> etc. (aceita <code>?cat=</code>, <code>?q=</code> e <code>?all=1</code>).</li>
     </ol>
   </section>
 
   <footer>
-    DiretoFlix BR v1.2.0 • Canais e streams vêm de fontes públicas de terceiros; o addon não hospeda nem transmite vídeo. Links de canais e fontes podem oscilar ou sair do ar sem aviso.
+    DiretoFlix BR v1.3.0 • Canais e streams vêm de fontes públicas de terceiros; o addon não hospeda nem transmite vídeo. Links de canais e fontes podem oscilar ou sair do ar sem aviso.
   </footer>
 </main>
 </body>
@@ -1506,6 +1585,26 @@ export async function handleRequest(request, { baseUrl = null } = {}) {
   // GET /manifest.json
   if (parts.length === 1 && parts[0] === 'manifest.json') {
     return json(MANIFEST, { cache: 'public, max-age=3600' });
+  }
+
+  // GET /playlist.m3u (alias: .m3u8, /lista.m3u, /canais.m3u) — lista IPTV dos canais ao vivo
+  if (parts.length === 1 && /^(playlist|lista|canais)\.m3u8?$/i.test(parts[0])) {
+    const q = url.searchParams;
+    const text = buildM3uPlaylist({
+      base,
+      cat: q.get('cat') || q.get('categoria') || '',
+      q: q.get('q') || q.get('busca') || '',
+      all: /^(1|true|sim|all)$/i.test(String(q.get('all') || q.get('fontes') || '')),
+    });
+    return new Response(method === 'HEAD' ? null : text, {
+      status: 200,
+      headers: {
+        'Content-Type': 'audio/x-mpegurl; charset=utf-8',
+        'Content-Disposition': 'inline; filename="diretoflix-br.m3u"',
+        'Cache-Control': 'public, max-age=600',
+        ...CORS,
+      },
+    });
   }
 
   // GET /logo/:slug.svg — pôster de reserva dos canais sem logo
