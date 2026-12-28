@@ -6,6 +6,9 @@
  *   - FenixFlix      catálogos + streams MP4 (dublado e legendado, várias qualidades)
  *   - WatchPlay      HLS dublado (via TMDB; requer Referer -> behaviorHints.proxyHeaders)
  *   - VIP Player     HLS dublado (PlayerFlix/EmbedPlayer)
+ *   - MegaEmbed      HLS dublado (filmes e séries via TMDB; requer Referer)
+ *   - FSHD           HLS dublado 1080p (séries via TMDB; requer Referer/Origin)
+ *   - AnimesDigital  HLS dublado/legendado (animes; requer Referer/Origin)
  *   - OpenSubtitles  legendas PT-BR (pob/por)
  */
 
@@ -19,9 +22,14 @@ const SOURCES = {
   watchplay: 'https://v2.watchplay.shop',
   playerflix: 'https://playerflix.ink',
   embedplayer: 'https://embedplayer2.xyz',
+  megaembed: 'https://megaembed.com',
+  fshd: 'https://fshd.link',
+  animesdigital: 'https://animesdigital.org',
+  tmdb: 'https://api.themoviedb.org/3',
   cinemeta: 'https://v3-cinemeta.strem.io',
   opensubs: 'https://opensubtitles-v3.strem.io',
 };
+const TMDB_KEY = '68e094699525b18a70bab2f86b1fa706';
 
 const IMDB_RE = /^tt\d+$/;
 const TMDB_RE = /^tmdb:\d+$/;
@@ -127,6 +135,81 @@ async function postJson(url, bodyObj, { headers = {}, timeout = 9000 } = {}) {
   } catch {
     return null;
   }
+}
+
+/** POST JSON (application/json) — usado pelas APIs do FSHD. */
+async function postJsonBody(url, bodyObj, { headers = {}, timeout = 9000 } = {}) {
+  try {
+    const res = await fetchTimed(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          'User-Agent': UA,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...headers,
+        },
+        body: JSON.stringify(bodyObj),
+      },
+      timeout,
+    );
+    if (!res.ok) return null;
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Desempacota o `eval(function(p,a,c,k,e,d){...})` (Dean Edwards packer). */
+function unpackPackerEval(html) {
+  const m = String(html || '').match(
+    /eval\(function\(p,a,c,k,e,[a-z]\)\{[\s\S]*?\}[\s\S]*?\('((?:[^'\\]|\\.)*)',(\d+),(\d+),'((?:[^'\\]|\\.)*)'\.split\('\|'\)/,
+  );
+  if (!m) return '';
+  const unesc = (s) =>
+    s
+      .replace(/\\(['"\\/])/g, '$1')
+      .replace(/\\n/g, '\n')
+      .replace(/\\r/g, '\r')
+      .replace(/\\t/g, '\t');
+  const radix = Number(m[2]) || 36;
+  const keys = unesc(m[4]).split('|');
+  const toBase = (n) => {
+    const digits = [];
+    let x = Math.max(0, n);
+    do {
+      const r = x % radix;
+      digits.unshift(r < 36 ? r.toString(36) : String.fromCharCode(r + 29));
+      x = Math.floor(x / radix);
+    } while (x > 0);
+    return digits.join('');
+  };
+  let code = unesc(m[1]);
+  for (let i = keys.length - 1; i >= 0; i--) {
+    const k = keys[i];
+    if (!k) continue;
+    const token = toBase(i).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!token) continue;
+    code = code.replace(new RegExp(`\\b${token}\\b`, 'g'), k);
+  }
+  return code;
+}
+
+/** Rótulo de qualidade a partir da altura (ex.: 1080 -> "1080p", 2160 -> "4K"). */
+function qualityLabel(height) {
+  const h = Number(height) || 0;
+  if (h >= 2160) return '4K';
+  if (h >= 1080) return '1080p';
+  if (h >= 720) return '720p';
+  if (h >= 480) return '480p';
+  if (h >= 360) return '360p';
+  return '';
 }
 
 /* ----------------------------------------------------------------------------
@@ -658,6 +741,493 @@ async function playerflixStreams(type, ids, season, episode) {
   return out;
 }
 
+/** MegaEmbed — HLS dublado por TMDB (filmes e séries). O CDN exige Referer. */
+async function megaembedStreams(type, ids, season, episode) {
+  if (!ids.tmdb) return [];
+  const embedUrl =
+    type === 'series'
+      ? `${SOURCES.megaembed}/embed/${ids.tmdb}/${season}/${episode}`
+      : `${SOURCES.megaembed}/embed/${ids.tmdb}`;
+  const page = await httpGet(embedUrl, {
+    timeout: 9000,
+    headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', Referer: `${SOURCES.megaembed}/` },
+  });
+  if (!page.ok) return [];
+  const m = page.text.match(/var\s+sources\s*=\s*(\[[\s\S]*?\])\s*;/);
+  if (!m) return [];
+  let sources = [];
+  try {
+    sources = JSON.parse(m[1]);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(sources) || !sources.length) return [];
+
+  const out = [];
+  const seen = new Set();
+  for (const s of sources) {
+    const file = String(s?.file || '').replace(/\\\//g, '/').trim();
+    if (!file || !/^https?:\/\//i.test(file)) continue;
+    const isHls =
+      /\.m3u8(\?|#|$)/i.test(file) || /\/hls\.php\?/i.test(file) || /^hls$/i.test(String(s.type || ''));
+    if (!isHls || seen.has(file)) continue;
+
+    const headers = { Accept: '*/*', Referer: embedUrl, Origin: SOURCES.megaembed };
+    const v = await httpGet(file, { timeout: 8000, headers });
+    if (!v.ok || !/^\s*#EXTM3U/.test(v.text)) continue;
+
+    const heights = [...v.text.matchAll(/RESOLUTION=\d+x(\d+)/g)].map((x) => Number(x[1]));
+    const q = qualityLabel(Math.max(0, ...heights));
+    seen.add(file);
+    out.push({
+      name: `MegaEmbed · Dublado (HLS${q ? ', ' + q : ''})`,
+      title: `🇧🇷 Dublado • PT-BR\n🌐 Fonte: MegaEmbed (HLS${q ? ' · ' + q : ''})\n⚠️ Requer player com suporte a proxyHeaders (Stremio Desktop / Nuvio)`,
+      url: file,
+      behaviorHints: {
+        proxyHeaders: { request: { Referer: embedUrl, Origin: SOURCES.megaembed } },
+        bingeGroup: `megaembed-${type}-${ids.tmdb}`,
+      },
+    });
+  }
+  return out;
+}
+
+/** FSHD (séries) — HLS dublado 1080p via TMDB. Player exige Referer/Origin. */
+async function fshdStreams(type, ids, season, episode) {
+  if (type !== 'series' || !ids.tmdb || !season || !episode) return [];
+  const pageUrl = `${SOURCES.fshd}/serie/${ids.tmdb}/${season}/${episode}`;
+  const page = await httpGet(pageUrl, {
+    timeout: 9000,
+    headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', Referer: `${SOURCES.fshd}/` },
+  });
+  if (!page.ok) return [];
+
+  const cid =
+    (page.text.match(/episodeOption\s+active[^>]*data-contentid=["']?(\d+)/i) || [])[1] ||
+    (page.text.match(/contentid=["']?(\d+)/i) || [])[1];
+  if (!cid) return [];
+  const ctype = (page.text.match(/CONTENT_TYPE\s*=\s*['"](\d+)['"]/i) || [])[1] || '2';
+  const api = { Origin: SOURCES.fshd, Referer: pageUrl, Accept: 'application/json' };
+
+  const opt = await postJsonBody(
+    `${SOURCES.fshd}/api/options`,
+    { content_id: Number(cid), content_type: ctype },
+    { timeout: 9000, headers: api },
+  );
+  const options = Array.isArray(opt?.options) ? opt.options : [];
+  if (!options.length) return [];
+
+  const out = [];
+  const seen = new Set();
+  for (const o of options) {
+    const vid = o?.ID;
+    if (!vid) continue;
+    const pl = await postJsonBody(
+      `${SOURCES.fshd}/api/players`,
+      { content_info: Number(cid), content_type: ctype, video_id: vid },
+      { timeout: 9000, headers: api },
+    );
+    const vurl = pl?.video_url;
+    if (!vurl) continue;
+
+    const vh = await httpGet(vurl, {
+      timeout: 9000,
+      headers: { Accept: 'text/html,*/*', Referer: pageUrl },
+    });
+    if (!vh.ok) continue;
+
+    const redir = (vh.text.match(/window\.location\.href\s*=\s*["']([^"']+)["']/i) || [])[1];
+    let playerUrl = '';
+    let playerHtml = vh.text;
+    if (redir) {
+      try {
+        playerUrl = new URL(redir, vurl).href;
+      } catch {
+        playerUrl = '';
+      }
+      if (playerUrl) {
+        const ph = await httpGet(playerUrl, {
+          timeout: 9000,
+          headers: { Accept: 'text/html,*/*', Referer: `${SOURCES.fshd}/` },
+        });
+        if (ph.ok) playerHtml = ph.text;
+      }
+    }
+
+    const unpacked = unpackPackerEval(playerHtml).replace(/\\\//g, '/');
+    const hash =
+      (playerUrl && (playerUrl.match(/[?&]data=([a-z0-9]+)/i) || [])[1]) ||
+      (unpacked.match(/vhash\s*=\s*["']([a-z0-9]+)["']/i) || [])[1] ||
+      (playerHtml.match(/vhash\s*=\s*["']([a-z0-9]+)["']/i) || [])[1] ||
+      '';
+    let masterUrl = '';
+    const vm =
+      unpacked.match(/videoUrl\s*:\s*["']([^"']*?master\.txt)["']/i) ||
+      unpacked.match(/(\/hls\/[a-z0-9]+\/master\.txt)/i);
+    if (vm) {
+      try {
+        masterUrl = new URL(vm[1], playerUrl || vurl).href;
+      } catch {
+        masterUrl = '';
+      }
+    }
+    if (!masterUrl && hash && playerUrl) {
+      try {
+        masterUrl = new URL(`/hls/${hash}/master.txt`, playerUrl).href;
+      } catch {
+        masterUrl = '';
+      }
+    }
+    if (!masterUrl || seen.has(masterUrl)) continue;
+
+    const origin = new URL(playerUrl || masterUrl).origin;
+    const referer = playerUrl || `${origin}/`;
+    const master = await httpGet(masterUrl, {
+      timeout: 9000,
+      headers: { Accept: '*/*', Referer: referer, Origin: origin },
+    });
+    if (!master.ok || !/^\s*#EXTM3U/.test(master.text)) continue;
+
+    const heights = [...master.text.matchAll(/RESOLUTION=\d+x(\d+)/g)].map((x) => Number(x[1]));
+    const q = qualityLabel(Math.max(0, ...heights));
+    seen.add(masterUrl);
+    out.push({
+      name: `FSHD · Dublado (HLS${q ? ', ' + q : ''})`,
+      title: `🇧🇷 Dublado • PT-BR\n🌐 Fonte: FSHD (HLS${q ? ' · ' + q : ''})\n⚠️ Requer player com suporte a proxyHeaders (Stremio Desktop / Nuvio)`,
+      url: masterUrl,
+      behaviorHints: {
+        proxyHeaders: { request: { Referer: referer, Origin: origin } },
+        bingeGroup: `fshd-${type}-${ids.tmdb}`,
+      },
+    });
+  }
+  return out;
+}
+
+/* ---------------- AnimesDigital (animes dublados/legendados em HLS) ---------------- */
+function adNorm(s) {
+  return deaccent(String(s || ''))
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function adCleanTitle(t) {
+  return String(t || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&#0?38;/g, '&')
+    .replace(/&#8211;|&#8212;/g, '-')
+    .replace(/&#8217;|&#039;|&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/^\s*Assistir\s+/i, '')
+    .replace(/\s+Online em HD\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function adSeasonOf(title) {
+  const t = deaccent(String(title || ''));
+  const m =
+    t.match(/\b(\d{1,2})\s*[ªº°o]?\s*temporada\b/i) ||
+    t.match(/\btemporada\s*(\d{1,2})\b/i) ||
+    t.match(/\bseason\s*(\d{1,2})\b/i);
+  return m ? Number(m[1]) : 1;
+}
+
+function adBaseOf(title) {
+  let s = deaccent(adCleanTitle(title)).toLowerCase();
+  s = s.replace(/\b(?:assistir|online em hd|dublado|legendado)\b/g, ' ');
+  s = s.replace(/\(?\s*\d{1,2}\s*[ªº°o]?\s*temporada\s*\)?/gi, ' ');
+  s = s.replace(/\btemporada\s*\d{1,2}\b/gi, ' ');
+  s = s.replace(/\bseason\s*\d{1,2}\b/gi, ' ');
+  s = s.replace(/\(\s*\d{4}\s*\)/g, ' ');
+  return s.replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function adParseEps(html) {
+  const out = [];
+  const seen = new Set();
+  const re = /<div class="item_ep[^>]*>\s*<a href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+  let m;
+  while ((m = re.exec(String(html || '')))) {
+    const href = m[1];
+    const inner = m[2];
+    if (!href || seen.has(href)) continue;
+    seen.add(href);
+    const tm = inner.match(/title="([^"]+)"/i);
+    const title = adCleanTitle(tm ? tm[1] : inner.replace(/<[^>]+>/g, ' '));
+    const numM =
+      title.match(/\bEpis[oó]dio\s*0*(\d+)\b/i) ||
+      inner.match(/\bEpis[oó]dio\s*0*(\d+)\b/i) ||
+      title.match(/\bEp\.?\s*0*(\d+)\b/i);
+    let url;
+    try {
+      url = new URL(href, `${SOURCES.animesdigital}/`).href;
+    } catch {
+      continue;
+    }
+    out.push({ href: url, title, num: numM ? Number(numM[1]) : null });
+  }
+  return out;
+}
+
+async function tmdbInfo(ids, type) {
+  if (!ids.tmdb) return null;
+  const path = type === 'series' ? 'tv' : 'movie';
+  return cached(`tmdbinfo:${path}:${ids.tmdb}`, 24 * 60 * 60 * 1000, async () => {
+    const [d, alt] = await Promise.all([
+      getJson(`${SOURCES.tmdb}/${path}/${ids.tmdb}?api_key=${TMDB_KEY}&language=pt-BR`, {
+        timeout: 8000,
+        headers: { Accept: 'application/json' },
+      }),
+      getJson(`${SOURCES.tmdb}/${path}/${ids.tmdb}/alternative_titles?api_key=${TMDB_KEY}`, {
+        timeout: 8000,
+        headers: { Accept: 'application/json' },
+      }),
+    ]);
+    if (!d || !d.id) return null;
+    const rawAlt = Array.isArray(alt?.results) ? alt.results : Array.isArray(alt?.titles) ? alt.titles : [];
+    const altTitles = [];
+    for (const a of rawAlt) {
+      const t = a && (a.title || a.name);
+      if (t && /^(JP|US|GB|BR|PT)?$/i.test(String(a.iso_3166_1 || ''))) altTitles.push(t);
+    }
+    return {
+      title: d.title || d.name || '',
+      originalTitle: d.original_title || d.original_name || '',
+      altTitles,
+      originalLanguage: d.original_language || '',
+      originCountry: Array.isArray(d.origin_country) ? d.origin_country : [],
+      isAnimation:
+        Array.isArray(d.genres) &&
+        d.genres.some((g) => g && (g.id === 16 || /animation|anima/i.test(String(g.name || '')))),
+    };
+  });
+}
+
+async function adSearch(query) {
+  return cached(`ad:q:${adNorm(query)}`, 10 * 60 * 1000, async () => {
+    const r = await httpGet(`${SOURCES.animesdigital}/pesquisa/${encodeURIComponent(query)}/`, {
+      timeout: 9000,
+      headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' },
+    });
+    if (!r.ok) return [];
+    const out = [];
+    const seen = new Set();
+    let m;
+    const re = /<div class="itemA">\s*<a href="([^"]+)"[^>]*title="([^"]+)"/g;
+    while ((m = re.exec(r.text))) {
+      let url;
+      try {
+        url = new URL(m[1], `${SOURCES.animesdigital}/`).href;
+      } catch {
+        continue;
+      }
+      if (seen.has(url)) continue;
+      seen.add(url);
+      out.push({ url, title: adCleanTitle(m[2]) });
+    }
+    if (!out.length) {
+      const re2 =
+        /<a href="(https?:\/\/animesdigital\.org\/(?:anime|filme|desenho|dorama|tokusatsu)\/[a-z]\/[^"]+)"[^>]*title="([^"]+)"/g;
+      while ((m = re2.exec(r.text))) {
+        if (seen.has(m[1])) continue;
+        seen.add(m[1]);
+        out.push({ url: m[1], title: adCleanTitle(m[2]) });
+      }
+    }
+    return out;
+  });
+}
+
+async function adPage(url) {
+  return cached(`ad:page:${url}`, 10 * 60 * 1000, async () => {
+    const r = await httpGet(url, {
+      timeout: 9000,
+      headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', Referer: `${SOURCES.animesdigital}/` },
+    });
+    if (!r.ok) return null;
+    return { url: r.url || url, text: r.text };
+  });
+}
+
+async function animesdigitalStreams(type, ids, season, episode) {
+  if (!ids.tmdb) return [];
+  const info = await tmdbInfo(ids, type);
+  if (!info) return [];
+  const isAnimeLike =
+    info.originalLanguage === 'ja' || info.originCountry.includes('JP') || info.isAnimation;
+  if (!isAnimeLike) return [];
+
+  const titles = [];
+  const addTitle = (t) => {
+    const c = String(t || '').trim();
+    if (!c) return;
+    const n = adNorm(c);
+    if (!n || titles.some((x) => adNorm(x) === n)) return;
+    titles.push(c);
+  };
+  const addTitleWithVariants = (t) => {
+    addTitle(t);
+    // Variantes sem subtítulo ("Jujutsu Kaisen 0: O Filme" -> "Jujutsu Kaisen 0")
+    const raw = String(t || '').trim();
+    const short = raw.replace(/\s*[:–—-]\s+.*$/, '').trim();
+    if (short && short.length >= 3 && adNorm(short) !== adNorm(raw)) addTitle(short);
+  };
+  addTitleWithVariants(info.title);
+  addTitleWithVariants(info.originalTitle);
+  for (const t of info.altTitles || []) addTitleWithVariants(t);
+
+  const expected = new Set();
+  for (const t of titles) {
+    const b = adBaseOf(t);
+    if (b) expected.add(b);
+  }
+  if (!expected.size || !titles.length) return [];
+
+  const wantSeason = type === 'series' ? Math.max(1, Number(season) || 1) : 1;
+  const wantEp = Math.max(1, Number(episode) || 1);
+
+  const candidates = new Map();
+  for (const q of titles.slice(0, 4)) {
+    const results = await adSearch(q);
+    for (const res of results) {
+      const title = res.title;
+      const base = adBaseOf(title);
+      if (!base) continue;
+      // Exige título-base exatamente igual (evita pegar filmes/especiais com o nome da série)
+      if (!expected.has(base)) continue;
+      const score = 100;
+      if (type === 'series') {
+        if (adSeasonOf(title) !== wantSeason) continue;
+        // Para temporadas > 1, exige marcação explícita de temporada (evita episódio errado em animes longos)
+        if (wantSeason > 1 && !/\btemporada\b|\bseason\b/i.test(deaccent(title))) continue;
+      }
+      const prev = candidates.get(res.url);
+      if (!prev || prev.score < score) {
+        candidates.set(res.url, { ...res, base, score, dubbed: /dublado/i.test(title) });
+      }
+    }
+    if (candidates.size >= 3) break;
+  }
+  if (!candidates.size) return [];
+
+  const ordered = [...candidates.values()].sort(
+    (a, b) => b.score - a.score || Number(b.dubbed) - Number(a.dubbed),
+  );
+  const out = [];
+  const seenFiles = new Set();
+  for (const cand of ordered) {
+    if (out.length >= 4) break;
+    const page = await adPage(cand.url);
+    if (!page || page.text.length < 5000 || !/\/video\/a\//.test(page.text)) continue;
+    const pageBase = page.url.replace(/\/+$/, '');
+    const page1Eps = adParseEps(page.text);
+    if (!page1Eps.length) continue;
+
+    let target = null;
+    if (type === 'series') {
+      target = page1Eps.find((e) => e.num === wantEp) || null;
+      if (!target) {
+        const maxEp = Math.max(0, ...page1Eps.map((e) => e.num || 0));
+        if (maxEp > wantEp) {
+          const guess = Math.max(1, Math.ceil((maxEp - wantEp + 1) / 50));
+          const tries = [];
+          for (const pn of [guess, guess - 1, guess + 1]) if (pn > 1 && !tries.includes(pn)) tries.push(pn);
+          for (const pn of tries) {
+            const pg = await adPage(`${pageBase}/page/${pn}/`);
+            if (!pg) continue;
+            target = adParseEps(pg.text).find((e) => e.num === wantEp) || null;
+            if (target) break;
+          }
+        }
+      }
+      if (!target) continue;
+    } else {
+      // Filme: a página precisa ter um único vídeo (evita pegar séries com título parecido)
+      if (page1Eps.length !== 1) continue;
+      target = page1Eps[0];
+    }
+
+    const vp = await httpGet(target.href, {
+      timeout: 9000,
+      headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', Referer: page.url },
+    });
+    if (!vp.ok) continue;
+
+    const iframes = [...vp.text.matchAll(/<iframe[^>]+src=["']([^"']+)["']/gi)]
+      .map((m) => m[1].replace(/&amp;/g, '&'))
+      .sort((a, b) => Number(/anivideo|videohls/i.test(b)) - Number(/anivideo|videohls/i.test(a)));
+
+    let file = '';
+    for (const src of iframes) {
+      let iframeUrl;
+      try {
+        iframeUrl = new URL(src, target.href).href;
+      } catch {
+        continue;
+      }
+      const f = await httpGet(iframeUrl, {
+        timeout: 9000,
+        headers: {
+          Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+          Referer: target.href,
+          'Sec-Fetch-Dest': 'iframe',
+          'Sec-Fetch-Mode': 'navigate',
+          'Sec-Fetch-Site': 'cross-site',
+        },
+      });
+      if (f.ok) {
+        const fm =
+          f.text.match(/sources\s*:\s*\[\s*\{\s*file\s*:\s*["']([^"']+)["']/i) ||
+          f.text.match(/file\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["']/i);
+        if (fm) file = fm[1];
+      }
+      if (!file) {
+        const d = iframeUrl.match(/[?&]d=([^&]+)/);
+        if (d) {
+          try {
+            file = decodeURIComponent(d[1]);
+          } catch {
+            file = d[1];
+          }
+        }
+      }
+      if (file) break;
+    }
+    if (!file) {
+      const direct = vp.text.match(/https?:\/\/[^"'\s<>]+\.m3u8[^"'\s<>]*/i);
+      if (direct) file = direct[0];
+    }
+    file = String(file || '')
+      .replace(/\\\//g, '/')
+      .replace(/\\u0026/gi, '&')
+      .trim();
+    if (!/^https?:\/\//i.test(file) || !/\.m3u8(\?|#|$)/i.test(file) || seenFiles.has(file)) continue;
+
+    const referer = `${SOURCES.animesdigital}/`;
+    const v = await httpGet(file, {
+      timeout: 8000,
+      headers: { Accept: '*/*', Referer: referer, Origin: SOURCES.animesdigital },
+    });
+    if (!v.ok || !/^\s*#EXTM3U/.test(v.text)) continue;
+
+    seenFiles.add(file);
+    const lang = /dublado/i.test(cand.title) ? 'Dublado' : 'Legendado';
+    out.push({
+      name: `AnimesDigital · ${lang} (HLS)`,
+      title: `🇧🇷 ${lang} • PT-BR\n🌐 Fonte: AnimesDigital (HLS)\n⚠️ Requer player com suporte a proxyHeaders (Stremio Desktop / Nuvio)`,
+      url: file,
+      behaviorHints: {
+        proxyHeaders: { request: { Referer: referer, Origin: SOURCES.animesdigital } },
+        bingeGroup: `animesdigital-${type}-${ids.tmdb}`,
+      },
+    });
+  }
+  return out;
+}
+
 const STREAM_TTL = 120 * 1000; // links expiram; cache curto
 
 async function getStreams(type, rawId) {
@@ -670,6 +1240,9 @@ async function getStreams(type, rawId) {
       fenixStreams(type, ids, season, episode),
       watchplayStreams(type, ids, season, episode),
       playerflixStreams(type, ids, season, episode),
+      megaembedStreams(type, ids, season, episode),
+      fshdStreams(type, ids, season, episode),
+      animesdigitalStreams(type, ids, season, episode),
     ]);
 
     const seen = new Set();
@@ -717,10 +1290,10 @@ async function getSubtitles(type, rawId) {
  * ------------------------------------------------------------------------- */
 const MANIFEST = {
   id: 'org.diretoflix.br',
-  version: '1.1.0',
+  version: '1.2.0',
   name: 'DiretoFlix BR',
   description:
-    'Filmes, séries e canais de TV ao vivo no Stremio — tudo em PT-BR: Dublado e Legendado, sem torrent. Filmes/séries por gênero e ano (FenixFlix MP4, WatchPlay HLS, VIP Player HLS, legendas PT-BR) e canais abertos/fechados organizados em categorias: Abertos, Infantil, Filmes e Séries, Esportes, Notícias, Documentários, Variedades, Música, Religiosos, Regionais e Busca.',
+    'Filmes, séries e canais de TV ao vivo no Stremio — tudo em PT-BR: Dublado e Legendado, sem torrent. Filmes/séries por gênero e ano (FenixFlix MP4, WatchPlay HLS, VIP Player HLS, MegaEmbed HLS, FSHD HLS 1080p, AnimesDigital HLS, legendas PT-BR) e canais 100% em português do Brasil organizados em categorias: Abertos, Infantil, Filmes e Séries, Esportes, Notícias, Documentários, Variedades, Música, Religiosos, Regionais e Busca.',
   resources: ['catalog', 'meta', 'stream', 'subtitles'],
   types: ['movie', 'series', 'tv'],
   idPrefixes: ['tt', 'tmdb:', 'dfch:'],
@@ -805,7 +1378,7 @@ function landingHtml(base) {
   <section class="hero">
     <span class="badge"><span class="dot"></span> Addon Stremio • Filmes, Séries e TV ao Vivo • Sem torrent</span>
     <h1>DiretoFlix <span>BR</span></h1>
-    <p class="lead">Filmes, séries e <b>canais de TV ao vivo</b> no Stremio — tudo em <b>PT-BR</b>, dublado e legendado, direto no player. Filmes e séries por <b>gênero</b> e <b>ano</b> (FenixFlix MP4, WatchPlay HLS, VIP Player HLS, legendas OpenSubtitles) e canais abertos e fechados organizados em <b>categorias</b>: Abertos, Infantil, Filmes e Séries, Esportes, Notícias, Documentários, Variedades, Música, Religiosos, Regionais, Todos e Busca.</p>
+    <p class="lead">Filmes, séries e <b>canais de TV ao vivo</b> no Stremio — tudo em <b>PT-BR</b>, dublado e legendado, direto no player. Filmes e séries por <b>gênero</b> e <b>ano</b> (FenixFlix MP4, WatchPlay HLS, VIP Player HLS, MegaEmbed HLS, FSHD HLS, AnimesDigital HLS, legendas OpenSubtitles) e <b>canais exclusivamente em português do Brasil</b> organizados em <b>categorias</b>: Abertos, Infantil, Filmes e Séries, Esportes, Notícias, Documentários, Variedades, Música, Religiosos, Regionais, Todos e Busca.</p>
     <div class="actions">
       <a class="btn primary" href="${stremioUrl}">▶ Instalar no Stremio</a>
       <a class="btn ghost" href="${webUrl}" target="_blank" rel="noopener">Abrir no Stremio Web</a>
@@ -816,8 +1389,8 @@ function landingHtml(base) {
 
   <section class="grid">
     <div class="card">
-      <h3>📺 TV ao Vivo <span class="tag ok">novo</span></h3>
-      <p>Canais abertos (Globo, SBT, Record, Band, Cultura…) e fechados (Cartoon Network, Discovery Kids, Nickelodeon, Disney, SporTV, Premiere, Telecine, HBO, Megapix, Discovery, History, GloboNews…) em categorias: <b>Canais · Abertos</b>, <b>Infantil</b>, <b>Filmes e Séries</b>, <b>Esportes</b>, <b>Notícias</b>, <b>Documentários</b>, <b>Variedades</b>, <b>Música</b>, <b>Religiosos</b>, <b>Regionais</b>, <b>Todos</b> e <b>Buscar Canais</b>. Vários links por canal.</p>
+      <h3>📺 TV ao Vivo <span class="tag ok">100% PT-BR</span></h3>
+      <p>Canais abertos (Globo, SBT, Record, Band, Cultura…) e fechados (Cartoon Network, Discovery Kids, Nickelodeon, SporTV, Premiere, Telecine, HBO, Megapix, Discovery, History, GloboNews…) em categorias: <b>Canais · Abertos</b>, <b>Infantil</b>, <b>Filmes e Séries</b>, <b>Esportes</b>, <b>Notícias</b>, <b>Documentários</b>, <b>Variedades</b>, <b>Música</b>, <b>Religiosos</b>, <b>Regionais</b>, <b>Todos</b> e <b>Buscar Canais</b>. Só canais em português do Brasil, sem canais em espanhol, inglês ou português de Portugal. Vários links por canal.</p>
     </div>
     <div class="card">
       <h3>🎭 Catálogos por Gênero e Ano <span class="tag ok">novo</span></h3>
@@ -836,6 +1409,18 @@ function landingHtml(base) {
       <p>Streams HLS dublados obtidos via PlayerFlix/EmbedMovies, sem necessidade de cabeçalhos extras.</p>
     </div>
     <div class="card">
+      <h3>🎬 MegaEmbed <span class="tag">HLS</span></h3>
+      <p>Streams HLS dublados para filmes e séries (por ID do TMDB), com várias opções de servidor e qualidade detectada automaticamente.</p>
+    </div>
+    <div class="card">
+      <h3>📺 FSHD <span class="tag">1080p</span></h3>
+      <p>Streams HLS dublados em até 1080p para séries (por ID do TMDB), com seleção automática de qualidade.</p>
+    </div>
+    <div class="card">
+      <h3>🍥 AnimesDigital <span class="tag">animes</span></h3>
+      <p>Animes em HLS dublado e legendado (PT-BR), incluindo filmes e temporadas, com episódio e temporada corretos.</p>
+    </div>
+    <div class="card">
       <h3>💬 Legendas PT-BR <span class="tag">pob / por</span></h3>
       <p>Legendas em português do OpenSubtitles para qualquer título, dublado ou legendado.</p>
     </div>
@@ -845,14 +1430,14 @@ function landingHtml(base) {
     <h2>Como instalar</h2>
     <ol>
       <li>Clique em <b>Instalar no Stremio</b> (ou cole a URL do manifest em <b>Addons → Community Addons</b>).</li>
-      <li>Abra um filme ou série e escolha uma fonte: <b>FenixFlix</b> (MP4, dublado/legendado), <b>WatchPlay</b> ou <b>VIP Player</b> (HLS dublado).</li>
+      <li>Abra um filme ou série e escolha uma fonte: <b>FenixFlix</b> (MP4, dublado/legendado), <b>WatchPlay</b>, <b>VIP Player</b>, <b>MegaEmbed</b>, <b>FSHD</b> ou <b>AnimesDigital</b> (HLS). Se uma fonte falhar, tente outra — várias cobrem o mesmo título.</li>
       <li>Para TV ao vivo, abra a aba <b>Ao Vivo</b> (ou <b>Board/Descobrir</b>) e escolha uma categoria: <b>Canais · Abertos</b>, <b>Infantil</b>, <b>Filmes e Séries</b>, <b>Esportes</b>, <b>Notícias</b> etc. Cada canal tem várias fontes — se uma não abrir, escolha outra.</li>
       <li>Canais em <b>.m3u8 (HLS) via HTTPS</b> tocam direto no app. Links marcados com ⚠️ (MPEG-TS/HTTP ou que exigem Referer) abrem melhor no <b>Stremio Desktop</b>, Nuvio ou VLC. No Stremio Web, prefira o app desktop para as fontes WatchPlay.</li>
     </ol>
   </section>
 
   <footer>
-    DiretoFlix BR v1.1.0 • Canais e streams vêm de fontes públicas de terceiros; o addon não hospeda nem transmite vídeo. Links de canais podem oscilar ou sair do ar sem aviso.
+    DiretoFlix BR v1.2.0 • Canais e streams vêm de fontes públicas de terceiros; o addon não hospeda nem transmite vídeo. Links de canais e fontes podem oscilar ou sair do ar sem aviso.
   </footer>
 </main>
 </body>

@@ -1,6 +1,6 @@
 # ❄️ DiretoFlix BR — Addon Stremio PT-BR (filmes, séries e TV ao vivo; sem torrent)
 
-Addon para Stremio/Nuvio com **filmes e séries em PT-BR** (dublado + legendado) e **canais de TV ao vivo** (abertos e fechados, organizados por categoria) usando apenas **streams HTTP diretos** (MP4 e HLS) — nada de torrent, nada de login. Zero dependências externas (JS puro, roda em Node 18+, Cloudflare Workers ou qualquer runtime Web Standard).
+Addon para Stremio/Nuvio com **filmes e séries em PT-BR** (dublado + legendado) e **canais de TV ao vivo exclusivamente em português do Brasil** (abertos e fechados, organizados por categoria) usando apenas **streams HTTP diretos** (MP4 e HLS) — nada de torrent, nada de login. Zero dependências externas (JS puro, roda em Node 18+, Cloudflare Workers ou qualquer runtime Web Standard).
 
 ## ✅ Já está no ar (hospedado na Cloudflare, sempre ligado)
 
@@ -21,9 +21,12 @@ Qualquer pessoa pode usar essa URL no Stremio (PC, celular, TV) ou no Nuvio — 
 | **FenixFlix** `fenixflix.fenixhub.online` | Catálogo completo (populares, recentes, datas especiais, busca) + streams **MP4 diretos** em 4K/1080p/HD, **dublados e legendados**, vários backends (Atlas, Zeus, Farah, Magix, Badger, FenixHub) | `/catalog/...`, `/meta/...`, `/stream/...` do próprio addon |
 | **WatchPlay** `v2.watchplay.shop` | Streams **HLS dublados** por ID do TMDB (filme e episódio) | Página `/movie/<tmdb>` ou `/tvshow/<tmdb>/<s>/<e>` → `url: "...m3u8"` |
 | **VIP Player** `embedplayer2.xyz` (via PlayerFlix) | Streams **HLS dublados** | `playerflix.ink/inc/Ajax.php?type=movie\|tv&id=<tmdb>&season&episode` → opção `embedplayer` → POST `getVideo` → `securedLink` |
+| **MegaEmbed** `megaembed.com` | Streams **HLS dublados** por ID do TMDB, filmes e séries (uma ou várias opções de servidor) | `/embed/<tmdb>` ou `/embed/<tmdb>/<s>/<e>` → `sources` → valida o master HLS (exige `Referer`) e detecta a qualidade |
+| **FSHD** `fshd.link` | Streams **HLS dublados em até 1080p** para séries (por ID do TMDB) | `/serie/<tmdb>/<s>/<e>` → `contentid` → POST `/api/options` e `/api/players` → player desempacotado → `/hls/<hash>/master.txt` (exige `Referer`/`Origin` do player) |
+| **AnimesDigital** `animesdigital.org` | Animes (séries e filmes) em **HLS dublado e legendado**; escolhe temporada e episódio corretos | busca por título (PT-BR/alternativos) → página do anime → episódio → iframe `api.anivideo.net` → HLS `maximaimg.online` |
 | **OpenSubtitles v3** `opensubtitles-v3.strem.io` | Legendas **PT-BR** (`pob`/`por`) para qualquer título | proxy de `/subtitles/<type>/<id>.json` |
 | **Cinemeta** `v3-cinemeta.strem.io` | Catálogos extras de filmes e séries **por gênero** (rótulos em PT-BR) e **por ano** (2015–2026) | `/catalog/<type>/top/genre=<inglês>.json` e `/catalog/<type>/year/genre=<ano>.json` |
-| **Canais de TV ao vivo** (IPTV público) | **744 canais** validados (iptv-org + listas M3U públicas brasileiras), com **2.057 links** HTTP/HLS, logos e categorias | Dados estáticos em `canais-data.js`, gerados a partir de validação real dos streams |
+| **Canais de TV ao vivo** (IPTV público) | **676 canais 100% PT-BR** validados (iptv-org + listas M3U públicas brasileiras), com **1.897 links** HTTP/HLS, logos e categorias | Dados estáticos em `canais-data.js`, gerados a partir de validação real dos streams e filtro de idioma (sem canais em espanhol, inglês ou português de Portugal) |
 
 > O ID do TMDB é resolvido automaticamente (`tt…` → Cinemeta → `moviedb_id`; `tmdb:…` → meta do FenixFlix → `imdb_id`), então tudo funciona tanto com IDs IMDb quanto `tmdb:`.
 
@@ -34,16 +37,16 @@ Os canais ficam na aba **Ao Vivo** / **Board** do Stremio, agrupados em linhas/c
 | Catálogo (`type: tv`) | ID | Exemplos |
 |---|---|---|
 | 📺 Canais · Abertos | `canais_abertos` | Globo (SP, RJ, Minas, Brasília), SBT, Record, Band, RedeTV!, TV Cultura, TV Brasil, TV Gazeta, Rede CNT, Loading, TV Câmara, TV Senado, TV Justiça, Canal Gov, TV Aparecida, Canção Nova… |
-| 📺 Canais · Infantil | `canais_infantil` | Cartoon Network, Cartoonito, Discovery Kids, Disney Channel, Disney Jr., Nickelodeon, Nick Jr., Nicktoons, Gloob, Gloobinho, Boomerang, Tooncast, Baby TV, DreamWorks, Canal Woohoo, TV Rá Tim Bum, ZooMoo, Pluto TV Kids, canais FAST (Pokémon, Naruto, Turma da Mônica…) |
-| 📺 Canais · Filmes e Séries | `canais_filmes` | Telecine (Action, Cult, Fun, Pipoca, Premium, Touch), HBO (2, Family, Mundi, Plus, Pop, Signature, Xtreme…), Megapix, TNT, TNT Series, TNT Novelas, Space, Warner, Universal, Paramount, Sony, AXN, AMC, Cinemax, TCM, FX, Star Channel, A&E, E!, Lifetime, Comedy Central, Telecine/Globoplay Novelas, Pluto TV Cine/Séries… |
-| 📺 Canais · Esportes | `canais_esportes` | ESPN (1–6), SporTV (1–3), Premiere (Clubes, 2–7), Combate, Band Sports, Cazé TV, DAZN, Canal GOAT, CONMEBOL TV, TNT Sports, NSports, FIFA+, NBA League Pass, NFL, UFC Fight Pass… |
-| 📺 Canais · Notícias | `canais_noticias` | GloboNews, CNN Brasil, Band News, Record News, SBT News, Jovem Pan News, BM&C News, Bloomberg, CNN Internacional, Euronews PT, Metrópoles, Veja+, SIC Notícias… |
-| 📺 Canais · Documentários | `canais_documentarios` | Discovery (Channel, Science, Turbo, World, Theater, Home & Health), History, H2, Animal Planet, Nat Geo, Nat Geo Wild, Investigação Discovery, Curiosity, Smithsonian, Love Nature, Canal Rural, Canal do Boi, Fish TV, AgroMais, DOGTV, Modo Viagem, Travel Box Brazil, Pluto TV Docs… |
+| 📺 Canais · Infantil | `canais_infantil` | Cartoon Network, Cartoonito, Discovery Kids, Gloob, Gloobinho, Nickelodeon (Toons, Teen, iCarly), Nicktoons, NickOnline, Tooncast, Canal Woohoo, TV Rá Tim Bum, Pluto TV Kids/Junior, Gospel Cartoon, canais FAST (Pokémon, Naruto, Turma da Mônica, Bob Esponja…) |
+| 📺 Canais · Filmes e Séries | `canais_filmes` | Telecine (Action, Cult, Fun, Pipoca, Premium, Touch), HBO (2, Family, Mundi, Plus, Pop, Signature, Xtreme…), Megapix, TNT, TNT Series, TNT Novelas, Space, Warner, Universal, Sony, AXN, AMC, Cinemax, TCM, USA, Studio Universal, A&E, E!, Lifetime, Comedy Central, Globoplay Novelas, Pluto TV Cine/Séries… |
+| 📺 Canais · Esportes | `canais_esportes` | ESPN (1–6), SporTV (1–3), Premiere (Clubes, 2–7), Combate, Band Sports, Cazé TV, Canal GOAT, CONMEBOL TV, NSports, FIFA+, NBA League Pass, UFC Fight Pass, Xsports, PFL MMA… |
+| 📺 Canais · Notícias | `canais_noticias` | GloboNews, CNN Brasil, CNN Brasil Money, Band News, Record News, SBT News, Jovem Pan News, BM&C News, Metrópoles TV, Veja+, Canal UOL… |
+| 📺 Canais · Documentários | `canais_documentarios` | Discovery (Channel, Science, Turbo, World, Theater, Home & Health), History, H2, Animal Planet, Investigação Discovery, Smithsonian Channel (Pluto TV), Canal Rural, Canal do Boi, Fish TV, AgroMais, DOGTV, Modo Viagem, Travel Box Brazil, Pluto TV Docs… |
 | 📺 Canais · Variedades | `canais_variedades` | GNT, TLC, Viva, HGTV, Food Network, Tastemade, Arte 1, TV Brasil variantes, canais locais/regionais e FAST… |
-| 📺 Canais · Música | `canais_musica` | Multishow, MTV (e variantes Pluto TV), BIS, Music Box Brazil, Trace Brazuca/Brasil, KpopTV, Vevo Latino, TikTok Radio, Stingray, Gospel Music TV… |
-| 📺 Canais · Religiosos | `canais_religiosos` | TV Aparecida, Canção Nova, Rede Vida, RIT, TV Evangelizar, Rede Gospel, TV Pai Eterno, Novo Tempo, Rede Século 21, Boa Vontade, Igreja Universal, 3ABN Latino… |
-| 📺 Canais · Regionais | `canais_regionais` | 255 afiliadas: Globo EPTV/RBS/RPC/NSC/TV TEM/Anhanguera/Mirante/Liberal/Verdes Mares/Inter TV/Rede Amazônica…, SBT, Record e Band regionais, TVs locais |
-| 📺 Canais · Todos | `canais_todos` | Todos os 744 canais em ordem de relevância |
+| 📺 Canais · Música | `canais_musica` | Multishow, MTV (e variantes Pluto TV), BIS, Music Box Brazil, Trace Brazuca/Brasil, KpopTV, TikTok Radio, Stingray, Gospel Music TV… |
+| 📺 Canais · Religiosos | `canais_religiosos` | TV Aparecida, Canção Nova, Rede Vida, RIT, TV Evangelizar, Rede Gospel, TV Pai Eterno, Novo Tempo, Rede Século 21, Boa Vontade, Igreja Universal… |
+| 📺 Canais · Regionais | `canais_regionais` | 254 afiliadas: Globo EPTV/RBS/RPC/NSC/TV TEM/Anhanguera/Mirante/Liberal/Verdes Mares/Inter TV/Rede Amazônica…, SBT, Record e Band regionais, TVs locais |
+| 📺 Canais · Todos | `canais_todos` | Todos os 676 canais em ordem de relevância |
 | 🔎 Buscar Canais | `busca_canais` | Busca por nome (ex.: `globo`, `esport`, `disney`) |
 
 Detalhes técnicos:
@@ -62,7 +65,7 @@ Detalhes técnicos:
 - O que o FrostStream faz, na prática, é agregar provedores diretos. O próprio `manifest.json` dele lista os provedores: `IPTV`, `MyEmbed`, `Otakulogia`, `Animy`. Investigando os dois últimos (repositórios públicos de plugins) chegamos às fontes reais que ele consome:
   - **MyEmbed / EmbedMovies** = `playerflix.ink` → que agrega **WatchPlay**, **EmbedPlayer (VIP Player)**, EmbedPlay, SuperFlixAPI, VidRift, VidStuck.
   - **Otakulogia / Animy** = animes (fica como expansão futura).
-- Então este addon usa **as mesmas fontes abertas que alimentam o FrostStream** (WatchPlay + EmbedPlayer/PlayerFlix) **e mais o FenixFlix**, que entrega catálogo e MP4 diretos dublados/legendados sem auth. Resultado: catálogo rico e funcional sem depender do FrostStream.
+- Então este addon usa **as mesmas fontes abertas que alimentam o FrostStream** (WatchPlay + EmbedPlayer/PlayerFlix) **e mais o FenixFlix** (catálogo e MP4 diretos dublados/legendados sem auth), **MegaEmbed**, **FSHD** e **AnimesDigital** (HLS PT-BR). Resultado: catálogo rico e funcional sem depender do FrostStream.
 
 ## Publicar de graça (recomendado)
 
@@ -113,6 +116,9 @@ O `Dockerfile` já está pronto (porta 7000, respeita `PORT`). Ex.: no Render, c
    - **FenixFlix** — MP4 direto, várias qualidades, 🇧🇷 Dublado e 🇺🇸 Legendado (dublados primeiro).
    - **WatchPlay · Dublado (HLS)** — precisa de `Referer`; funciona no **Stremio Desktop** e em players que respeitam `behaviorHints.proxyHeaders` (o addon envia `Referer: https://v2.watchplay.shop/`).
    - **VIP Player · Dublado (HLS)** — HLS direto, sem cabeçalhos extras.
+   - **MegaEmbed · Dublado (HLS)** — filmes e séries por TMDB; exige `Referer` (`proxyHeaders`).
+   - **FSHD · Dublado (HLS, 1080p)** — séries por TMDB; exige `Referer`/`Origin` do player (`proxyHeaders`).
+   - **AnimesDigital · Dublado/Legendado (HLS)** — animes (séries e filmes); escolhe temporada/episódio pelo número.
 3. Para **TV ao vivo**, abra a aba **Ao Vivo** (ou **Board/Descobrir**) → escolha uma categoria (`📺 Canais · Abertos`, `📺 Canais · Infantil`, `📺 Canais · Filmes e Séries`, `📺 Canais · Esportes`…) → abra o canal e escolha uma das fontes. Se uma fonte não abrir, tente a próxima; links marcados com ⚠️ pedem player externo (Stremio Desktop, Nuvio, VLC).
 4. Extras de filmes/séries: use as linhas **🎭 Filmes/Séries · por Gênero** (dropdown de gênero em PT-BR) e **📅 Filmes/Séries · por Ano** (2015–2026), além de Populares, Recentes, Datas Especiais e Busca.
 
@@ -143,19 +149,21 @@ Com o servidor local rodando, a URL do addon é `http://127.0.0.1:7000/manifest.
 | `GET /manifest.json` | Manifest (`types: movie, series, tv`; 23 catálogos: Populares, Recentes, Datas Especiais, Busca, Gênero/Ano de filmes e séries, e 12 de TV) |
 | `GET /catalog/:type/:id.json` | Catálogo: filmes/séries (FenixFlix; Cinemeta em populares/busca, gênero e ano) e TV (`canais_<categoria>`, `busca_canais`). Suporta `search=`, `genre=`, `skip` |
 | `GET /meta/:type/:id.json` | Metadados de filmes/séries (FenixFlix com fallback Cinemeta) e de canais `dfch:<slug>` (`isLive: true`) |
-| `GET /stream/:type/:id.json` | Filmes/séries: FenixFlix + WatchPlay + VIP Player (deduplicado, cache de 2 min). TV: todas as fontes do canal |
+| `GET /stream/:type/:id.json` | Filmes/séries: FenixFlix + WatchPlay + VIP Player + MegaEmbed + FSHD + AnimesDigital (deduplicado, cache de 2 min). TV: todas as fontes do canal |
 | `GET /logo/:slug.svg` | Pôster SVG de reserva para canal sem logo (iniciais + gradiente) |
 | `GET /subtitles/:type/:id.json` | Legendas PT-BR (`pob`/`por`) via OpenSubtitles v3 |
 | `GET /health` | `{ ok: true, version }` |
 
 ## Testes
 
-`npm test` sobe o servidor numa porta aleatória e valida ao vivo: manifest, catálogos (FenixFlix, gênero/ano e TV por categoria), busca de canais, meta e streams de TV (incluindo pôster SVG de reserva), streams de filme e série, playability do MP4 do FenixFlix (HTTP Range), HLS do WatchPlay com Referer, legendas PT-BR e a entrada `worker.js` (Web Standard) usada pela Cloudflare.
+`npm test` sobe o servidor numa porta aleatória e valida ao vivo: manifest, catálogos (FenixFlix, gênero/ano e TV por categoria), total de canais e ausência de canais estrangeiros, busca de canais, meta e streams de TV (incluindo pôster SVG de reserva), streams de filme e série, playability do MP4 do FenixFlix (HTTP Range), HLS do WatchPlay/FSHD/AnimesDigital com Referer, HLS do MegaEmbed quando disponível, legendas PT-BR e a entrada `worker.js` (Web Standard) usada pela Cloudflare.
 
 ## Limitações e avisos
 
-- **WatchPlay** exige `Referer: https://v2.watchplay.shop/`; por isso o stream é marcado com `behaviorHints.proxyHeaders`. No Stremio Web puro (navegador) pode falhar; use o app desktop ou Nuvio.
-- Links do **VIP Player** (HLS) e **WatchPlay** podem expirar; o addon resolve na hora e mantém cache curto (2 min).
+- **WatchPlay**, **MegaEmbed**, **FSHD** e **AnimesDigital** exigem `Referer`/`Origin`; por isso os streams são marcados com `behaviorHints.proxyHeaders`. No Stremio Web puro (navegador) podem falhar; use o app desktop ou Nuvio.
+- Links do **VIP Player**, **WatchPlay**, **MegaEmbed**, **FSHD** e **AnimesDigital** (HLS) podem expirar; o addon resolve na hora e mantém cache curto (2 min).
+- O **MegaEmbed** pode responder desafio/403 do Cloudflare para alguns IPs, e o proxy `hls.php` dele expira assinaturas rápido; nesses casos o addon ignora silenciosamente e as demais fontes seguem.
+- **AnimesDigital** só é consultado para títulos de anime (origem japonesa ou animação) e depende do catálogo do site; filmes e temporadas são localizados pelo título em PT-BR/alternativo.
 - O **FenixFlix** exige `Referer`/`Origin` do próprio site nas chamadas de API (o addon já envia) e bloqueia alguns títulos específicos no endpoint de stream (responde "Acesso Banido", que o addon descarta — nesses títulos sobram WatchPlay/VIP Player).
 - O **FenixFlix** retorna 28 itens por catálogo e ignora paginação; o addon repassa `skip` cortando a lista localmente (páginas seguintes ficam vazias, comportamento esperado).
 - **Canais de TV ao vivo** vêm de listas IPTV públicas gratuitas (iptv-org + listas M3U da comunidade). Todos os links foram validados por sonda HTTP no momento da geração, mas podem sair do ar ou mudar de endereço sem aviso — por isso cada canal tem várias fontes (até 8) e o addon mostra todas; se uma falhar, escolha outra. Não há EPG (guia de programação).
@@ -169,7 +177,7 @@ Com o servidor local rodando, a URL do addon é `http://127.0.0.1:7000/manifest.
 
 ```
 core.js         # lógica do addon (Web Standard: fetch/Request/Response), provedores, TV, catálogos, cache, landing page
-canais-data.js  # canais de TV ao vivo validados (744 canais, 2057 links, logos e categorias) — gerado a partir de listas IPTV públicas
+canais-data.js  # canais de TV ao vivo validados (676 canais 100% PT-BR, 1897 links, logos e categorias) — gerado a partir de listas IPTV públicas
 server.js       # adaptador Node.js (local/Docker)
 worker.js       # entrada para Cloudflare Workers (e outros runtimes Web Standard)
 wrangler.toml   # configuração do Worker

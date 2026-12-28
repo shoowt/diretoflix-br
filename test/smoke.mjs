@@ -57,6 +57,8 @@ try {
   // 1) manifest
   const manifest = await getJson('/manifest.json');
   ok(manifest.id === 'org.diretoflix.br', 'manifest id', manifest.id);
+  ok(/^1\.2\./.test(manifest.version || ''), 'manifest versão 1.2.x', manifest.version);
+  ok(/MegaEmbed/.test(manifest.description || '') && /FSHD/.test(manifest.description || '') && /AnimesDigital/.test(manifest.description || ''), 'manifest cita MegaEmbed, FSHD e AnimesDigital');
   ok(['catalog', 'meta', 'stream', 'subtitles'].every((r) => manifest.resources.includes(r)), 'manifest resources');
   ok(manifest.catalogs.length >= 5, 'manifest catálogos', String(manifest.catalogs.length));
   ok(['movie', 'series', 'tv'].every((t) => manifest.types.includes(t)), 'manifest types inclui tv', manifest.types.join(', '));
@@ -113,13 +115,13 @@ try {
   const tvInfantil = await getJson('/catalog/tv/canais_infantil.json');
   const nomesInfantil = (tvInfantil.metas || []).map((m) => m.name).join(' | ');
   ok(
-    ['Cartoon Network', 'Discovery Kids', 'Nickelodeon', 'Disney', 'Gloob', 'Cartoonito'].every((n) => new RegExp(n, 'i').test(nomesInfantil)),
-    'TV · Canais Infantil (Cartoon Network, Discovery Kids, Nickelodeon, Disney…)',
+    ['Cartoon Network', 'Discovery Kids', 'Nickelodeon', 'Gloob', 'Cartoonito', 'Nicktoons'].every((n) => new RegExp(n, 'i').test(nomesInfantil)),
+    'TV · Canais Infantil (Cartoon Network, Discovery Kids, Nickelodeon, Gloob…)',
     `${(tvInfantil.metas || []).length} canais`,
   );
   const tvFilmes = await getJson('/catalog/tv/canais_filmes.json');
   const nomesFilmes = (tvFilmes.metas || []).map((m) => m.name).join(' | ');
-  ok(['Telecine', 'HBO', 'Megapix', 'TNT', 'SporTV'].slice(0, 4).every((n) => new RegExp(n, 'i').test(nomesFilmes)), 'TV · Canais Filmes e Séries (Telecine, HBO, Megapix, TNT…)', `${(tvFilmes.metas || []).length} canais`);
+  ok(['Telecine', 'HBO', 'Megapix', 'TNT'].every((n) => new RegExp(n, 'i').test(nomesFilmes)), 'TV · Canais Filmes e Séries (Telecine, HBO, Megapix, TNT…)', `${(tvFilmes.metas || []).length} canais`);
   const tvEsportes = await getJson('/catalog/tv/canais_esportes.json');
   const nomesEsportes = (tvEsportes.metas || []).map((m) => m.name).join(' | ');
   ok([/SporTV/i, /ESPN/i, /Premiere/i, /Combate/i].every((re) => re.test(nomesEsportes)), 'TV · Canais Esportes (SporTV, ESPN, Premiere, Combate)', `${(tvEsportes.metas || []).length} canais`);
@@ -128,7 +130,15 @@ try {
   const tvRegionais = await getJson('/catalog/tv/canais_regionais.json');
   ok((tvRegionais.metas || []).length >= 50, 'TV · Canais Regionais', `${(tvRegionais.metas || []).length} canais`);
   const tvTodos = await getJson('/catalog/tv/canais_todos.json');
-  ok((tvTodos.metas || []).length >= 400, 'TV · Todos os canais', `${(tvTodos.metas || []).length} canais`);
+  ok((tvTodos.metas || []).length >= 600, 'TV · Todos os canais (≥ 600)', `${(tvTodos.metas || []).length} canais`);
+  // Canais exclusivamente PT-BR: nenhum nome de emissora estrangeira conhecida nos catálogos
+  const foreignRe =
+    /\b(?:SIC|TVI|RTP ?[123]?|CNN (?:Internacional|International|Portugal)|Bloomberg|EuroNews|Rai ?[123]?|NHK|CBS News|DAZN ?[1-4]?|Eurosport|Real Madrid TV|Benfica TV|Sport ?TV ?[123]|Las Estrellas|Televisa|Canal ?7|Mir ?24|TV5 ?Monde|TV Zimbo|Kuriakos|Film ?& ?Arts|Univision|El Trece|Cine Latino|Ve Vo Latino|Vevo Latino|3ABN Latino|Sum ?TV Latino|Canal ?Caribe|RT\b|beIN Sports|Fox Sports|ESPN Latino|Fashion TV|HBO Boxing|Retro Music|World Poker|NFL Network|Trace Sport Stars|Coreano by CJ ?ENM)\b/i;
+  const tvAllNames = [...new Set([tvTodos, tvAbertos, tvInfantil, tvFilmes, tvEsportes, tvNoticias, tvRegionais].flatMap((c) => (c.metas || []).map((m) => m.name)))];
+  // "SIC TV" é emissora brasileira (Rondônia), não o canal português SIC
+  const foreignHits = tvAllNames.filter((n) => foreignRe.test(n) && !/^SIC TV\b/i.test(n));
+  ok(foreignHits.length === 0, 'catálogos de TV sem canais estrangeiros', foreignHits.join(' | ') || `${tvAllNames.length} nomes conferidos`);
+  ok(manifest.catalogs.filter((c) => c.type === 'tv').length >= 12, 'manifest mantém 12+ catálogos de TV');
   const tvBusca = await getJson('/catalog/tv/busca_canais/search=globo.json');
   ok((tvBusca.metas || []).length >= 5 && (tvBusca.metas || []).every((m) => /globo/i.test(m.name)), 'TV · Buscar Canais "globo"', `${(tvBusca.metas || []).length} canais`);
 
@@ -187,6 +197,7 @@ try {
     fenix: streams.filter((s) => /FenixFlix/i.test(s.name || '')),
     watchplay: streams.filter((s) => /WatchPlay/i.test(s.name || '')),
     vip: streams.filter((s) => /VIP Player/i.test(s.name || '')),
+    megaembed: streams.filter((s) => /MegaEmbed/i.test(s.name || '')),
   };
   if (bySource.fenix.length > 0) {
     ok(true, 'FenixFlix presente', `${bySource.fenix.length} (${bySource.fenix.filter((s) => /Dublado/i.test(s.title || '')).length} dubladas / ${bySource.fenix.filter((s) => /Legendado/i.test(s.title || '')).length} legendadas)`);
@@ -223,6 +234,21 @@ try {
       ok(false, 'WatchPlay HLS responde com Referer', e.message);
     }
   }
+  // 4c) MegaEmbed (pode responder 403/desafio Cloudflare para o IP local; no Worker costuma funcionar)
+  if (bySource.megaembed[0]) {
+    const me = bySource.megaembed[0];
+    const mh = me.behaviorHints?.proxyHeaders?.request || {};
+    ok(!!mh.Referer, 'MegaEmbed tem proxyHeaders.request.Referer', mh.Referer);
+    try {
+      const r = await fetch(me.url, { headers: { 'User-Agent': UA, Accept: '*/*', ...mh }, signal: AbortSignal.timeout(15000) });
+      const t = await r.text();
+      ok(r.ok && t.trimStart().startsWith('#EXTM3U'), 'MegaEmbed HLS responde com Referer', `${me.name} — HTTP ${r.status}`);
+    } catch (e) {
+      ok(false, 'MegaEmbed HLS responde com Referer', e.message);
+    }
+  } else {
+    console.log('ℹ️  MegaEmbed sem streams para tt1160419 neste IP (403/desafio Cloudflare ou fonte sem o título); as demais fontes seguem.');
+  }
 
   // 5) streams — série (Game of Thrones 1x1) com id IMDb
   // Obs.: o FenixFlix bloqueia alguns títulos específicos (ex.: Breaking Bad) e devolve "Acesso Banido";
@@ -238,6 +264,49 @@ try {
     ok(/S01|T01|1x01/i.test(serTitle), 'título do episódio presente', serTitle.replace(/\n/g, ' / ').slice(0, 80));
   } else {
     console.log('ℹ️  FenixFlix sem streams para tt0944947:1:1 agora (título bloqueado na fonte); WatchPlay/VIP seguem.');
+  }
+
+  // 5b) FSHD (série Game of Thrones 1x1): HLS 1080p com Referer/Origin
+  const serFshd = sList.find((s) => /FSHD/i.test(s.name || ''));
+  ok(!!serFshd && /1080p/i.test(serFshd?.name || ''), 'FSHD presente em tt0944947:1:1 (HLS 1080p)', serFshd?.name || 'ausente');
+  if (serFshd) {
+    const fh = serFshd.behaviorHints?.proxyHeaders?.request || {};
+    ok(!!fh.Referer && !!fh.Origin, 'FSHD tem proxyHeaders Referer/Origin', JSON.stringify(fh));
+    try {
+      const r = await fetch(serFshd.url, { headers: { 'User-Agent': UA, Accept: '*/*', ...fh }, signal: AbortSignal.timeout(15000) });
+      const t = await r.text();
+      ok(r.ok && t.trimStart().startsWith('#EXTM3U') && /RESOLUTION=\d+x1080/.test(t), 'FSHD master HLS responde com Referer/Origin', `HTTP ${r.status}`);
+    } catch (e) {
+      ok(false, 'FSHD master HLS responde com Referer/Origin', e.message);
+    }
+  }
+
+  // 5c) AnimesDigital (Naruto Shippuden 1x1): HLS dublado e legendado
+  const naruto = await getJson('/stream/series/tmdb:31910:1:1.json');
+  const nList = naruto.streams || [];
+  const adDub = nList.filter((s) => /AnimesDigital/i.test(s.name || '') && /Dublado/i.test(s.name || ''));
+  const adLeg = nList.filter((s) => /AnimesDigital/i.test(s.name || '') && /Legendado/i.test(s.name || ''));
+  ok(adDub.length >= 1 && adLeg.length >= 1, 'AnimesDigital presente em tmdb:31910:1:1 (dublado + legendado)', `${adDub.length} dub / ${adLeg.length} leg`);
+  if (adDub[0]) {
+    const ah = adDub[0].behaviorHints?.proxyHeaders?.request || {};
+    ok(!!ah.Referer, 'AnimesDigital tem proxyHeaders.request.Referer', ah.Referer);
+    try {
+      const r = await fetch(adDub[0].url, { headers: { 'User-Agent': UA, Accept: '*/*', ...ah }, signal: AbortSignal.timeout(15000) });
+      const t = await r.text();
+      const segLine = t.split(/\r?\n/).map((x) => x.trim()).find((x) => x && !x.startsWith('#'));
+      const segUrl = segLine ? new URL(segLine, adDub[0].url).href : '';
+      let segOk = false;
+      let segInfo = '';
+      if (segUrl) {
+        const sr = await fetch(segUrl, { headers: { 'User-Agent': UA, Accept: '*/*', ...ah, Range: 'bytes=0-1023' }, signal: AbortSignal.timeout(15000) });
+        segOk = sr.status === 200 || sr.status === 206;
+        segInfo = `segmento HTTP ${sr.status}`;
+        await sr.arrayBuffer();
+      }
+      ok(r.ok && t.trimStart().startsWith('#EXTM3U') && segOk, 'AnimesDigital HLS responde (playlist + segmento)', `HTTP ${r.status} / ${segInfo}`);
+    } catch (e) {
+      ok(false, 'AnimesDigital HLS responde (playlist + segmento)', e.message);
+    }
   }
 
   // 6) streams — id tmdb (Duna 2021)

@@ -1,6 +1,6 @@
 {
   "name": "diretoflix-br",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Addon Stremio PT-BR: filmes e séries dublados/legendados e canais de TV ao vivo via streams HTTP diretos (sem torrent).",
   "type": "module",
